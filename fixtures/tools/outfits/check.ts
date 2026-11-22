@@ -1,6 +1,7 @@
 // 테마 파일 검사: node fixtures/tools/outfits/check.ts <themes/NN-slug.txt> [견본 수=15] [견본 seed=1]
 //   모든 선택지 조합의 태그를 태그 CSV와 대조한다. 오류가 있으면 종료 코드 1.
-import { checkLines, lcg, loadTags, readTheme } from "./lib.ts";
+//   파일이 든 작업 폴더의 index.json에 avoid(정규식)가 있으면 맞는 태그를 경고한다.
+import { avoidOf, checkLines, lcg, loadTags, readTheme } from "./lib.ts";
 
 const file = process.argv[2];
 if (!file) {
@@ -11,7 +12,7 @@ const samples = Number(process.argv[3] ?? 15);
 const seed = Number(process.argv[4] ?? 1);
 const { byPrompt } = loadTags();
 const lines = readTheme(file);
-const r = checkLines(lines, byPrompt);
+const r = checkLines(lines, byPrompt, avoidOf(file));
 
 const errors = r.issues.filter((i) => i.level === "error");
 const warns = r.issues.filter((i) => i.level === "warn");

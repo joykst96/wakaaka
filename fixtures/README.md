@@ -12,7 +12,7 @@
 | `tools/build-examples.ts` | 재료로 예시 와일드카드 42개와 묶음을 만든다. **스키마가 바뀌면 이 파일을 고친다** | 함 |
 | `tools/check_examples.py` | 만든 예시를 명세 참조 모델로 검사하고 묶음을 전개해 보여 준다 | 함 |
 | `tools/build-defaults.ts` | 운영 기본 와일드카드(태그 CSV 전체에서 한글 설명이 있는 것, NSFW 여과 없음, DESIGN 10절)를 `out/defaults.json`으로. 재료 CSV를 쓰지 않는다 | 함 |
-| `tools/outfits/` | "랜덤 여자의상" 와일드카드 일회용 작업(2026-11-21). 손으로 쓴 의상 줄(`data/outfits-work/themes/*.txt`, git 무시)의 모든 선택지 조합을 태그 CSV와 대조하고(`check.ts`), 시드 JSON으로 조립해 전개까지 해 본다(`build.ts`). 태그 찾기는 `tags.ts` | 함 |
+| `tools/outfits/` | "랜덤 여자의상"(2026-11-21)·"랜덤 남자의상"(2026-11-22) 와일드카드 일회용 작업. 손으로 쓴 의상 줄(`data/outfits-work/themes/*.txt`, 남자는 `data/outfits-men-work/`, git 무시)의 모든 선택지 조합을 태그 CSV와 대조하고(`check.ts`), 시드 JSON으로 조립해 전개까지 해 본다(`build.ts`, 작업 폴더는 `OUTFITS_WORK`). 태그 찾기는 `tags.ts` | 함 |
 | `out/` | 생성 결과 `examples.json`, `bundles.json`, `escape-roundtrip.json` | 안 함 |
 
 ```bash

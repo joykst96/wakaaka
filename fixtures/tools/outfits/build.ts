@@ -1,13 +1,14 @@
-// "랜덤 여자의상" 조립: node fixtures/tools/outfits/build.ts [--allow-missing]
-//   data/outfits-work/index.json + themes/<slug>.txt → data/outfits-work/outfits.json (apps/api/src/seed.ts가 읽는 wakaaka-examples/1)
+// "랜덤 여자의상"·"랜덤 남자의상" 조립: [OUTFITS_WORK=data/outfits-men-work] node fixtures/tools/outfits/build.ts [--allow-missing]
+//   <작업 폴더>/index.json + themes/<slug>.txt → <작업 폴더>/outfits.json (apps/api/src/seed.ts가 읽는 wakaaka-examples/1)
+//   - index.json의 label("여자" 기본, "남자")이 이름 앞부분(<label>의상 > …, <label>의상 부품 > …)을 정한다. avoid는 경고할 태그 정규식.
 //   - themes: 파일 하나 = 와일드카드 하나(한 줄 = 항목 하나). part는 조합용 부품 풀이고 count로 뽑는 개수를 정한다.
 //   - groups: 다른 와일드카드를 부르는 묶음. 항목은 ref(이름) 또는 `${이름}`이 든 text.
 //   테마 파일마다 check.ts와 같은 검사를 하고(오류가 있으면 멈춘다), 저장 스키마 검사와 전개까지 해 본다.
-//   넣기: node apps/api/src/seed.ts data/outfits-work/outfits.json <소유자>
+//   넣기: node apps/api/src/seed.ts <작업 폴더>/outfits.json <소유자>
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { docSchema, expand, type Doc } from "../../../packages/core/src/index.ts";
-import { checkLines, loadTags, readTheme, WORK } from "./lib.ts";
+import { avoidOf, checkLines, loadTags, readTheme, WORK } from "./lib.ts";
 
 interface Theme {
   slug: string;
@@ -28,12 +29,19 @@ interface Group {
 }
 interface Index {
   owner: string;
+  /** 이름 앞부분: "여자"(기본) 또는 "남자" */
+  label?: string;
   themes: Theme[];
   groups: Group[];
 }
 
 const allowMissing = process.argv.includes("--allow-missing");
 const index = JSON.parse(readFileSync(`${WORK}/index.json`, "utf8")) as Index;
+const label = index.label ?? "여자";
+const PART = `${label}의상 부품 > `;
+const THEME = `${label}의상 > `;
+/** 로그용: `${<label>의상 부품 > 상의}` → `상의` */
+const partShort = (text: string) => text.replace(/\$\{([^}]+)\}/g, (m, name: string) => (name.startsWith(PART) ? name.slice(PART.length) : m));
 
 const B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 function b62(input: string, n: number): string {
@@ -67,7 +75,7 @@ for (const th of index.themes) {
     continue;
   }
   const lines = readTheme(path);
-  const r = checkLines(lines, byPrompt);
+  const r = checkLines(lines, byPrompt, avoidOf(path));
   const errors = r.issues.filter((i) => i.level === "error");
   if (errors.length > 0) {
     failed = true;
@@ -91,7 +99,7 @@ for (const th of index.themes) {
   });
   const count = th.count ?? [1, 1];
   const how = th.part
-    ? `한 줄이 옷 한 점이고 ${n}점 중 ${count[0] === count[1] ? `${count[0]}개` : `${count[0]}~${count[1]}개`}를 뽑는다(선택지까지 세면 ${combos}가지). '랜덤 여자의상 조합'이 쓴다.`
+    ? `한 줄이 옷 한 점이고 ${n}점 중 ${count[0] === count[1] ? `${count[0]}개` : `${count[0]}~${count[1]}개`}를 뽑는다(선택지까지 세면 ${combos}가지). '랜덤 ${label}의상 조합'이 쓴다.`
     : `한 줄이 의상 한 벌이고 ${n}벌 중 하나를 뽑는다(선택지까지 세면 ${combos}가지).`;
   const doc: Doc = {
     schema: 1,
@@ -136,7 +144,7 @@ for (const g of index.groups) {
         continue;
       }
       const id = b62(`group/${g.name}/text/${it.text}`, 6);
-      itemName.set(id, it.text.replace(/\$\{여자의상 부품 > ([^}]+)\}/g, "$1"));
+      itemName.set(id, partShort(it.text));
       items.push({ id, text, w: it.w });
     }
   }
@@ -187,8 +195,8 @@ for (const { g, id, itemName } of groupIds) {
     "  뽑힌 횟수(기대): " +
       [...itemName]
         .map(([k, name]) => {
-          const w = g.items.find((it) => (it.ref ?? it.text!.replace(/\$\{여자의상 부품 > ([^}]+)\}/g, "$1")) === name)?.w ?? 0;
-          return `${name.replace(/^여자의상 > /, "").slice(0, 24)} ${picked.get(k) ?? 0}(${Math.round((N * w) / sumW)})`;
+          const w = g.items.find((it) => (it.ref ?? partShort(it.text!)) === name)?.w ?? 0;
+          return `${(name.startsWith(THEME) ? name.slice(THEME.length) : name).slice(0, 24)} ${picked.get(k) ?? 0}(${Math.round((N * w) / sumW)})`;
         })
         .join(" | "),
   );

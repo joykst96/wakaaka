@@ -1,12 +1,14 @@
-// "랜덤 여자의상" 와일드카드 일회용 작업의 공통 부분 (NOTES 2026-11-21).
-// 테마별 의상 줄(data/outfits-work/themes/*.txt, git 무시)을 태그 CSV와 대조하고 시드 JSON으로 조립한다.
+// "랜덤 여자의상"·"랜덤 남자의상" 와일드카드 일회용 작업의 공통 부분 (NOTES 2026-11-21, 11-22).
+// 테마별 의상 줄(<작업 폴더>/themes/*.txt, git 무시)을 태그 CSV와 대조하고 시드 JSON으로 조립한다.
+// 작업 폴더: 여자의상 data/outfits-work(기본값), 남자의상 data/outfits-men-work(OUTFITS_WORK로 지정).
 // 기본 와일드카드 작업(fixtures/tools/defaults2/)과 같은 방식: 스크립트만 저장소에, 내용과 산출물은 data/에.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { descriptionGroup, readTagCsv, type TagRecord } from "../../../apps/api/src/services/tagcsv.ts";
 import { cleanup, isComment, parse, promptTag, type Node } from "../../../packages/core/src/index.ts";
 
 export const CSV = process.env.WAKAAKA_TAGS_CSV ?? "data/danbooru-tags-kr-2026-11-10.csv";
-export const WORK = "data/outfits-work";
+export const WORK = process.env.OUTFITS_WORK ?? "data/outfits-work";
 /** 기본 와일드카드(11-04 CSV로 묶은 것). 의상·장신구·무늬 묶음을 "의상 목록"으로 쓴다 */
 export const DEFAULTS = "data/defaults-work/defaults.json";
 
@@ -115,7 +117,15 @@ export interface Checked {
 /** 텍스트 맨 끝이 ` hair`·` eyes`처럼 옷이 아닌 것 */
 const NOT_CLOTHES = /(^| )(hair|eyes|breasts|girl|girls|boy|boys|background|smile|pose)$|^(solo|looking at viewer|standing|sitting)$/;
 
-export function checkLines(lines: Line[], byPrompt: Map<string, Tag>): Checked {
+/** 테마 파일이 든 작업 폴더의 index.json에서 "피할 태그" 정규식을 읽는다(없으면 null). 남자의상에서 여자 옷 태그를 경고하는 데 쓴다 */
+export function avoidOf(themeFile: string): RegExp | null {
+  const index = `${dirname(dirname(themeFile))}/index.json`;
+  if (!existsSync(index)) return null;
+  const avoid = (JSON.parse(readFileSync(index, "utf8")) as { avoid?: string }).avoid;
+  return avoid ? new RegExp(avoid) : null;
+}
+
+export function checkLines(lines: Line[], byPrompt: Map<string, Tag>, avoid: RegExp | null = null): Checked {
   const issues: Issue[] = [];
   const combos = new Map<number, string[]>();
   const usedTags = new Map<string, number>();
@@ -168,6 +178,7 @@ export function checkLines(lines: Line[], byPrompt: Map<string, Tag>): Checked {
         else if (NOT_CLOTHES.test(t)) once(l.no, "error", `nc:${t}`, `옷이 아닌 태그: ${t}`);
         else if (tag.postCount < MIN_POSTS) once(l.no, "error", `low:${t}`, `게시물 ${tag.postCount}개뿐인 태그(최소 ${MIN_POSTS}): ${t}`);
         else if (tag.postCount < WARN_POSTS) once(l.no, "warn", `lowW:${t}`, `게시물 ${tag.postCount}개(권장 ${WARN_POSTS} 이상): ${t}`);
+        if (avoid?.test(t)) once(l.no, "warn", `avoid:${t}`, `이 작업에서 피하는 태그(index.json의 avoid): ${t}`);
         if (tag.category === 0 && tag.bucket === null && !EXTRA_OK.has(t)) once(l.no, "warn", `out:${t}`, `의상 목록 밖 태그: ${t}  [${tag.bracket}] ${tag.body.slice(0, 40)}`);
       }
     }
