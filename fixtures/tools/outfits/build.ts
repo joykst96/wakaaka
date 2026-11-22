@@ -17,6 +17,8 @@ interface Theme {
   desc: string;
   part?: boolean;
   count?: [number, number];
+  /** 부품 풀 설명에 적는, 이 부품을 쓰는 묶음 이름(없으면 profile.comboName). 한 작업 폴더에 조합 묶음이 둘 이상일 때 */
+  usedBy?: string;
 }
 interface GroupItem {
   ref?: string;
@@ -98,7 +100,7 @@ for (const th of index.themes) {
   });
   const count = th.count ?? [1, 1];
   const how = th.part
-    ? `한 줄이 옷 한 점이고 ${n}점 중 ${count[0] === count[1] ? `${count[0]}개` : `${count[0]}~${count[1]}개`}를 뽑는다(선택지까지 세면 ${combos}가지). '${profile.comboName}'이 쓴다.`
+    ? `한 줄이 ${profile.partUnit}이고 ${n}${profile.partCounter} 중 ${count[0] === count[1] ? `${count[0]}개` : `${count[0]}~${count[1]}개`}를 뽑는다(선택지까지 세면 ${combos}가지). '${th.usedBy ?? profile.comboName}'이 쓴다.`
     : `한 줄이 ${profile.unit}이고 ${n}${profile.counter} 중 하나를 뽑는다(선택지까지 세면 ${combos}가지).`;
   const doc: Doc = {
     schema: 1,
@@ -110,7 +112,7 @@ for (const th of index.themes) {
   wildcards.push({ id: wcId(th.name), name: th.name, categories: profile.categories, doc });
   have.add(th.name);
   const warns = r.issues.filter((i) => i.level === "warn" && !(th.part && /태그가 \d+개뿐/.test(i.msg))).length;
-  console.log(`${th.slug}\t${n}${th.part ? "점" : profile.counter}\t조합 ${combos}\t경고 ${warns}`);
+  console.log(`${th.slug}\t${n}${th.part ? profile.partCounter : profile.counter}\t조합 ${combos}\t경고 ${warns}`);
 }
 if (failed) {
   console.error("오류가 있어 조립하지 않았다");
@@ -206,5 +208,5 @@ const out = { format: "wakaaka-examples/1", owner: index.owner, wildcards };
 const json = JSON.stringify(out);
 writeFileSync(`${WORK}/outfits.json`, json);
 console.log(
-  `\n${WORK}/outfits.json: 와일드카드 ${wildcards.length}개(묶음 ${index.groups.length} 포함), ${UNIT_NAME} ${outfitTotal}${profile.counter}(조합 ${comboTotal}가지), 부품 ${partTotal}점, 태그 ${allTags.size}종, ${json.length} bytes, sha256 ${createHash("sha256").update(json).digest("hex").slice(0, 12)}`,
+  `\n${WORK}/outfits.json: 와일드카드 ${wildcards.length}개(묶음 ${index.groups.length} 포함), ${UNIT_NAME} ${outfitTotal}${profile.counter}(조합 ${comboTotal}가지), 부품 ${partTotal}${profile.partCounter}, 태그 ${allTags.size}종, ${json.length} bytes, sha256 ${createHash("sha256").update(json).digest("hex").slice(0, 12)}`,
 );

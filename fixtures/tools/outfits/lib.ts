@@ -1,7 +1,8 @@
 // "랜덤 여자의상"·"랜덤 남자의상" 와일드카드 일회용 작업의 공통 부분 (NOTES 2026-11-21, 11-22).
 // 테마별 의상 줄(<작업 폴더>/themes/*.txt, git 무시)을 태그 CSV와 대조하고 시드 JSON으로 조립한다.
-// 작업 폴더: 여자의상 data/outfits-work(기본값), 남자의상 data/outfits-men-work, 장면 배경 data/backgrounds-work(OUTFITS_WORK로 지정).
-// 의상이 아닌 작업(배경)은 index.json의 profile로 태그 목록·금지 규칙·문구를 바꾼다(아래 Profile).
+// 작업 폴더: 여자의상 data/outfits-work(기본값), 남자의상 data/outfits-men-work, 장면 배경 data/backgrounds-work,
+// 머리 모양 data/hair-work(OUTFITS_WORK로 지정).
+// 의상이 아닌 작업(배경, 머리 모양)은 index.json의 profile로 태그 목록·금지 규칙·문구를 바꾼다(아래 Profile).
 // 기본 와일드카드 작업(fixtures/tools/defaults2/)과 같은 방식: 스크립트만 저장소에, 내용과 산출물은 data/에.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -65,6 +66,9 @@ export interface Profile {
   /** 한 줄의 단위("의상 한 벌")와 세는 말("벌") */
   unit: string;
   counter: string;
+  /** 부품 풀 한 줄의 단위("옷 한 점")와 세는 말("점") */
+  partUnit: string;
+  partCounter: string;
   /** 테마·부품 와일드카드의 분류와 묶음의 분류(apps/web/src/lib/categories.ts) */
   categories: number[];
   groupCategories: number[];
@@ -96,6 +100,8 @@ export function loadProfile(work: string = WORK): Profile {
     avoid: index.avoid ? new RegExp(index.avoid) : null,
     unit: str("unit", "의상 한 벌"),
     counter: str("counter", "벌"),
+    partUnit: str("partUnit", "옷 한 점"),
+    partCounter: str("partCounter", "점"),
     categories: nums("categories", [6]), // 의복·장신구
     groupCategories: nums("groupCategories", [6, 12]), // + 프리셋·조합
     referenceFile: str("referenceFile", "clothing-tags.md"),
