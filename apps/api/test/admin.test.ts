@@ -1,6 +1,9 @@
 // 관리 CLI (DESIGN 9절 "관리", 사용자 결정 2026-11-04): 강제 삭제(같은 소유자의 참조하는 것까지), 계정 삭제, 되살리기.
 // 웹·API에는 관리 권한이 없다. 인자는 ID·아이디 형식만 받고, 바꾸는 명령은 --yes가 없으면 아무것도 바꾸지 않는다.
 
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expand } from "@wakaaka/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseArgs, runAdmin } from "../src/admincli.ts";
@@ -39,7 +42,8 @@ async function snapshot() {
   const db = env.db;
   return {
     owners: await db.selectFrom("owner").select(["id", "username", "deleted_at"]).orderBy("id").execute(),
-    wildcards: await db.selectFrom("wildcard").select(["id", "name", "deleted_at", "like_count"]).orderBy("id").execute(),
+    wildcards: await db.selectFrom("wildcard").select(["id", "name", "deleted_at", "like_count", "latest_seq", "categories", "description", "example"]).orderBy("id").execute(),
+    versions: await db.selectFrom("wc_version").select(["wildcard_id", "seq", "hash"]).orderBy("wildcard_id").orderBy("seq").execute(),
     sessions: await db.selectFrom("session").select(["token_hash"]).orderBy("token_hash").execute(),
     likes: await db.selectFrom("wc_like").select(["owner_id", "wildcard_id"]).orderBy("owner_id").orderBy("wildcard_id").execute(),
     favorites: await db.selectFrom("favorite").select(["owner_id", "wildcard_id"]).orderBy("owner_id").orderBy("wildcard_id").execute(),
@@ -274,5 +278,150 @@ describe("계정 삭제", () => {
     await refused(["delete-account", "alice", "--yes"], /already deleted/);
     await refused(["restore-wildcard", f.solo, "--yes"], /account is deleted/);
     expect((await admin("show-account", "alice"))[0]).toMatch(/DELETED/);
+  });
+});
+
+describe("설명 일괄 수정", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "wakaaka-desc-"));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  /** 내용을 임시 파일로 쓰고 경로를 돌려준다. 문자열이 아니면 JSON으로 만든다 */
+  async function file(content: unknown, name = "d.json"): Promise<string> {
+    const p = join(dir, name);
+    await writeFile(p, typeof content === "string" ? content : JSON.stringify(content));
+    return p;
+  }
+  const latest = async (id: string) => {
+    const w = await env.db.selectFrom("wildcard").select(["latest_seq", "categories", "description"]).where("id", "=", id).executeTakeFirstOrThrow();
+    const v = await env.db.selectFrom("wc_version as v").innerJoin("wc_content as c", "c.hash", "v.hash").select(["v.hash", "c.doc"]).where("v.wildcard_id", "=", id).where("v.seq", "=", w.latest_seq).executeTakeFirstOrThrow();
+    return { ...w, hash: v.hash, doc: v.doc as { name: string; items: unknown; select?: unknown; description?: string } };
+  };
+  const seeds = [0, 1, 2, 3, 4, 5, 6, 7];
+  async function resolves(c: Client, ids: string[]) {
+    return Promise.all(ids.map((id) => Promise.all(seeds.map((s) => resolveText(c, id, s)))));
+  }
+
+  /** 참조·분류가 있는 문서들. top은 mid, mid는 base를 참조한다 */
+  async function described() {
+    const base = await alice.create(doc("base", [{ id: "a", text: "red" }, { id: "b", text: "blue" }, { id: "c", text: "{green|pink}" }], { description: "old base" }), [2, 5]);
+    const mid = await alice.create(doc("mid", [{ id: "a", text: `${W(base)} hair` }, { id: "b", text: "short hair" }]), [3]);
+    const top = await alice.create(doc("top", [{ id: "a", text: `1girl, ${W(mid)}` }, { id: "b", text: "{x|y|z}" }], { description: "old top" }), [1, 2]);
+    const bobWc = await bob.create(doc("bob wc", [{ id: "a", text: "b1" }, { id: "b", text: "b2" }]), [4]);
+    return { base, mid, top, bobWc };
+  }
+
+  it("드라이런은 아무것도 바꾸지 않고 바뀔 것을 보여 준다", async () => {
+    const f = await described();
+    const before = await snapshot();
+    const p = await file({ [f.base]: "new base", [f.mid]: "new mid", [f.top]: "old top" });
+    const out = await admin("set-descriptions", p);
+    // 출력은 ID 순이고 ID는 무작위라, 바뀔 두 줄을 순서와 상관없이 본다
+    const lines = out.slice(0, 2).map((l) => l.trim().split(/\s+/));
+    expect(lines.map((l) => l.slice(0, 2)).sort()).toEqual([[f.base, "base"], [f.mid, "mid"]].sort());
+    expect(out[0]).toContain("(alice)");
+    expect(out[1]).toContain("(alice)");
+    expect(out[2]).toBe("would change 2, unchanged 1");
+    expect(out.at(-1)).toMatch(/dry run/);
+    expect(await snapshot()).toEqual(before);
+    expect((await latest(f.base)).doc.description).toBe("old base");
+  });
+
+  it("--yes: 설명만 바뀌고 버전·해시가 새로 생기며 항목·분류·전개 결과는 그대로", async () => {
+    const f = await described();
+    const ids = [f.base, f.mid, f.top];
+    const before = await Promise.all(ids.map(latest));
+    const resBefore = await resolves(alice, ids);
+    expect(resBefore.flat().every((r) => r.status === 200)).toBe(true);
+    const p = await file({ [f.base]: "새 설명 base", [f.mid]: "mid 설명 추가", [f.top]: "" });
+    const out = await admin("set-descriptions", p, "--yes");
+    expect(out.at(-2)).toBe("changed 3, unchanged 0");
+    expect(out.at(-1)).toBe("done");
+    const after = await Promise.all(ids.map(latest));
+    const want = ["새 설명 base", "mid 설명 추가", undefined];
+    for (let i = 0; i < 3; i++) {
+      const b = before[i]!;
+      const a = after[i]!;
+      expect(a.latest_seq, ids[i]).toBe(b.latest_seq + 1);
+      expect(a.hash, ids[i]).not.toBe(b.hash);
+      expect(a.doc.description).toBe(want[i]);
+      expect(a.description).toBe(want[i] ?? "");
+      const { description: _x, ...restA } = a.doc;
+      const { description: _y, ...restB } = b.doc;
+      expect(restA).toEqual(restB);
+      expect(a.categories).toEqual(b.categories);
+    }
+    // 바꾼 것과 참조하는 쪽 모두 같은 seed에서 같은 결과
+    expect(await resolves(alice, ids)).toEqual(resBefore);
+    expect((await alice.get(`/api/wildcards/${f.base}`)).body.description).toBe("새 설명 base");
+  });
+
+  it("이미 같은 설명은 새 버전을 만들지 않는다. 같은 파일을 다시 돌리면 전부 unchanged", async () => {
+    const f = await described();
+    const p = await file({ [f.base]: "new base", [f.top]: "old top" });
+    expect((await admin("set-descriptions", p, "--yes")).at(-2)).toBe("changed 1, unchanged 1");
+    const snap = await snapshot();
+    expect(await admin("set-descriptions", p, "--yes")).toEqual(["changed 0, unchanged 2", "done"]);
+    expect(await snapshot()).toEqual(snap);
+    expect((await admin("set-descriptions", p))[0]).toBe("would change 0, unchanged 2");
+    // 설명이 없는 것에 빈 문자열은 같은 것으로 본다
+    const p2 = await file({ [f.mid]: "" }, "e.json");
+    expect((await admin("set-descriptions", p2, "--yes"))[0]).toBe("changed 0, unchanged 1");
+    expect((await latest(f.mid)).latest_seq).toBe(1);
+  });
+
+  it("여러 소유자의 와일드카드를 한 파일로 바꾼다", async () => {
+    const f = await described();
+    const bobBefore = await latest(f.bobWc);
+    const bobRes = await resolves(bob, [f.bobWc]);
+    const out = await admin("set-descriptions", await file({ [f.top]: "alice top", [f.bobWc]: "bob wc 설명" }), "--yes");
+    expect(out.at(-2)).toBe("changed 2, unchanged 0");
+    const owners = out.slice(0, 2).map((l) => l.match(/\((\w+)\)$/)![1]);
+    expect(owners.sort()).toEqual(["alice", "bob"]);
+    const bobAfter = await latest(f.bobWc);
+    expect(bobAfter.doc.description).toBe("bob wc 설명");
+    expect(bobAfter.latest_seq).toBe(bobBefore.latest_seq + 1);
+    expect(bobAfter.categories).toEqual([4]);
+    expect(await resolves(bob, [f.bobWc])).toEqual(bobRes);
+    expect((await latest(f.top)).doc.description).toBe("alice top");
+  });
+
+  it("거부: 하나만 틀려도 아무것도 바꾸지 않는다", async () => {
+    const f = await described();
+    await admin("delete-wildcard", f.bobWc, "--yes");
+    const live = await bob.create(doc("bob2", [{ id: "a", text: "z" }]));
+    const good = { [f.base]: "should not apply", [live]: "nor this" };
+    const snap = await snapshot();
+    const cases: Array<[string, unknown, RegExp]> = [
+      ["missing.json", undefined, /cannot read/],
+      ["notjson.json", "{ not json", /not JSON/],
+      ["array.json", [1, 2], /JSON object/],
+      ["null.json", "null", /JSON object/],
+      ["badkey.json", { ...good, "not-an-id": "x" }, /not a wildcard ID/],
+      ["badkey2.json", { ...good, "../../etc": "x" }, /not a wildcard ID/],
+      ["number.json", { ...good, [f.mid]: 5 }, /must be a string/],
+      ["null-value.json", { ...good, [f.mid]: null }, /must be a string/],
+      ["unknown.json", { ...good, zzzzzzzzzzzz: "x" }, /no such wildcard: zzzzzzzzzzzz/],
+      ["deleted.json", { ...good, [f.bobWc]: "x" }, /deleted wildcard/],
+    ];
+    for (const [name, content, pattern] of cases) {
+      const p = content === undefined ? join(dir, name) : await file(content, name);
+      await refused(["set-descriptions", p, "--yes"], pattern);
+      await refused(["set-descriptions", p], pattern);
+      expect(await snapshot(), name).toEqual(snap);
+    }
+    // 저장 경로가 거부하는 값은 이유와 함께 AdminError. 앞서 저장한 것도 되돌린다
+    await refused(["set-descriptions", await file({ [f.base]: "ok", [live]: "bad \u0000 char" }, "ctl.json"), "--yes"], /rejected/);
+    expect(await snapshot()).toEqual(snap);
+    // 좋은 것만 있으면 된다
+    expect((await admin("set-descriptions", await file(good, "good.json"), "--yes")).at(-2)).toBe("changed 2, unchanged 0");
+  });
+
+  it("인자 수가 틀리면 거부", async () => {
+    await refused(["set-descriptions"], /wrong number/);
+    await refused(["set-descriptions", "a", "b"], /wrong number/);
   });
 });

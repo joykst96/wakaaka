@@ -99,13 +99,15 @@ for (const th of index.themes) {
     return { id, text: l.text };
   });
   const count = th.count ?? [1, 1];
-  const how = th.part
-    ? `한 줄이 ${profile.partUnit}이고 ${n}${profile.partCounter} 중 ${count[0] === count[1] ? `${count[0]}개` : `${count[0]}~${count[1]}개`}를 뽑는다(선택지까지 세면 ${combos}가지). '${th.usedBy ?? profile.comboName}'이 쓴다.`
-    : `한 줄이 ${profile.unit}이고 ${n}${profile.counter} 중 하나를 뽑는다(선택지까지 세면 ${combos}가지).`;
+  // 설명은 짧게: 무엇인지와 몇 개 중에서 나오는지만. 출처는 사이트 푸터에 한 번 적는다(DESIGN 11절 "푸터", 2026-11-22 사용자 요청)
+  const pick = count[0] === count[1] ? (count[0] === 1 ? "하나가 나온다" : `${count[0]}개가 나온다`) : count[0] === 0 && count[1] === 1 ? "하나가 나오거나 안 나온다" : `${count[0]}~${count[1]}개가 나온다`;
+  const description = th.part
+    ? `'${th.usedBy ?? profile.comboName}'의 부품: ${th.desc.replace(/^조합용 부품: /, "")}. ${n}${profile.partCounter} 중 ${pick}.`
+    : `${th.desc}. ${n}${profile.counter} 중 하나가 나온다.`;
   const doc: Doc = {
     schema: 1,
     name: th.name,
-    description: `${th.desc}. ${how} 태그는 Danbooru 태그 CSV(mengod-hf/danbooru-tags-kr 2026-11-10)와 대조했다.`,
+    description,
     select: { count, sep: ", " },
     items,
   };

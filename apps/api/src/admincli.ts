@@ -1,5 +1,6 @@
 // 관리 CLI의 인자 해석과 실행(DESIGN 9절 "관리"). 진입점은 admin.ts. 테스트가 이 함수를 바로 부른다.
 
+import { readFile } from "node:fs/promises";
 import type { Db } from "./db/connect.ts";
 import * as admin from "./services/admin.ts";
 
@@ -9,6 +10,7 @@ export const USAGE = `usage: node apps/api/src/admin.ts <command> [args] [--yes]
   delete-wildcard <id>            강제 삭제. 같은 소유자의 참조하는 와일드카드도 함께 지운다
   delete-account <username>       계정 삭제. 와일드카드 전부, 세션·즐겨찾기·좋아요를 지운다(되살리기 없음)
   restore-wildcard <id> [<id>…]   지운 와일드카드 되살리기(함께 지운 것은 함께)
+  set-descriptions <file>         JSON {"<id>": "<설명>"}으로 와일드카드 설명을 일괄 수정(새 버전을 저장). 하나라도 틀리면 아무것도 안 바꾼다
 바꾸는 명령은 --yes가 없으면 할 일만 보여 준다(드라이런).`;
 
 const COMMANDS: Record<string, { args: "one" | "many"; changes: boolean }> = {
@@ -17,6 +19,7 @@ const COMMANDS: Record<string, { args: "one" | "many"; changes: boolean }> = {
   "delete-wildcard": { args: "one", changes: true },
   "delete-account": { args: "one", changes: true },
   "restore-wildcard": { args: "many", changes: true },
+  "set-descriptions": { args: "one", changes: true },
 };
 
 export interface Parsed {
@@ -89,6 +92,27 @@ export async function runAdmin(db: Db, argv: string[], out: (line: string) => vo
       const r = await admin.restoreWildcards(db, p.args, p.yes);
       out(`${dry ? "would restore" : "restored"} ${r.restored.length}:`);
       for (const w of r.restored) out(brief(w));
+      tail();
+      return;
+    }
+    case "set-descriptions": {
+      const path = p.args[0]!;
+      let text: string;
+      try {
+        text = await readFile(path, "utf8");
+      } catch (e) {
+        throw new admin.AdminError(`cannot read ${JSON.stringify(path)}: ${(e as Error).message}`);
+      }
+      let data: unknown;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new admin.AdminError(`not JSON: ${JSON.stringify(path)}: ${(e as Error).message}`);
+      }
+      if (typeof data !== "object" || data === null || Array.isArray(data)) throw new admin.AdminError("the file must be a JSON object of wildcard ID to description");
+      const r = await admin.setDescriptions(db, data as Record<string, string>, p.yes);
+      for (const w of r.changed) out(brief(w));
+      out(`${dry ? "would change" : "changed"} ${r.changed.length}, unchanged ${r.unchanged}`);
       tail();
       return;
     }

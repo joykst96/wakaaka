@@ -102,21 +102,30 @@ async function ownedWildcard(db: Db, owner: Owner, id: string): Promise<repo.Wil
   return w;
 }
 
+/**
+ * 트랜잭션 안에서 새 버전을 저장한다(소유자를 이미 잠갔고 w가 그 소유자의 지우지 않은 와일드카드일 때).
+ * 관리 CLI(services/admin.ts)가 여러 와일드카드를 한 트랜잭션에서 저장하려고 같이 쓴다.
+ */
+export async function saveVersionIn(tx: Db, w: repo.WildcardRow, body: SaveBody): Promise<SaveResult> {
+  const id = w.id;
+  const p = await prepareDoc(tx, w.owner_id, id, body.doc);
+  const categories = normCategories(body.categories);
+  if (p.hash === w.hash) {
+    if (categories) await repo.setCategories(tx, id, categories);
+    return { id, seq: w.latest_seq, hash: w.hash, unchanged: true, warnings: p.warnings };
+  }
+  await storeContent(tx, p);
+  const seq = await repo.appendVersion(tx, id, p.hash, metaOf(p), categories);
+  await refreshExamples(tx, id);
+  return { id, seq, hash: p.hash, unchanged: false, warnings: p.warnings };
+}
+
 export async function saveVersion(db: Db, owner: Owner, id: string, body: SaveBody): Promise<SaveResult> {
   try {
     return await db.transaction().execute(async (tx) => {
       await lockOwner(tx, owner.id);
       const w = await ownedWildcard(tx, owner, id);
-      const p = await prepareDoc(tx, owner.id, id, body.doc);
-      const categories = normCategories(body.categories);
-      if (p.hash === w.hash) {
-        if (categories) await repo.setCategories(tx, id, categories);
-        return { id, seq: w.latest_seq, hash: w.hash, unchanged: true, warnings: p.warnings };
-      }
-      await storeContent(tx, p);
-      const seq = await repo.appendVersion(tx, id, p.hash, metaOf(p), categories);
-      await refreshExamples(tx, id);
-      return { id, seq, hash: p.hash, unchanged: false, warnings: p.warnings };
+      return saveVersionIn(tx, w, body);
     });
   } catch (e) {
     if (nameTaken(e)) throw new ApiError(409, "E_NAME_TAKEN", "you already have a wildcard with this name");

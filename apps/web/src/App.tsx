@@ -10,6 +10,7 @@ import { TabBar } from "./components/TabBar.tsx";
 import { ThemeToggle } from "./components/ThemeToggle.tsx";
 import { TagTipLayer } from "./components/TagHover.tsx";
 import { ToastProvider } from "./components/Toast.tsx";
+import { hrefOf } from "./lib/routes.ts";
 import { LoginPage, SettingsPage, SignupPage, UserPage } from "./pages/AccountPages.tsx";
 import { ExplorePage } from "./pages/ExplorePage.tsx";
 import { FoldersPage } from "./pages/FoldersPage.tsx";
@@ -108,6 +109,18 @@ function Shell() {
           {page}
         </div>
       </div>
+      {/* 태그 데이터 출처 표시는 여기 한 곳(CC BY-SA 4.0, DESIGN 6절 "태그 데이터 원천", 11절 "푸터") */}
+      <footer className="app-footer">
+        태그 이름은 Danbooru, 한국어 번역·설명·분류는{" "}
+        <a href={hrefOf({ name: "external", to: "tagData" })} target="_blank" rel="noopener noreferrer">
+          mengod-hf/danbooru-tags-kr
+        </a>{" "}
+        (
+        <a href={hrefOf({ name: "external", to: "ccBySa4" })} target="_blank" rel="noopener noreferrer">
+          CC BY-SA 4.0
+        </a>
+        )
+      </footer>
     </div>
   );
 }

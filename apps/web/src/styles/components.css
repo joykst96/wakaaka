@@ -36,6 +36,10 @@
   --wk-header-border: var(--color-border);
   --wk-header-padding: var(--inset-sm) var(--inset-md);
   --theme-icon-size: var(--space-4); /* 머리줄 테마 전환 버튼의 해/달 (DESIGN 10절) */
+  /* 푸터: 태그 데이터 출처 한 줄 (DESIGN 11절 "푸터"). 머리줄과 같은 바탕과 선 */
+  --wk-footer-bg: var(--color-bg-surface);
+  --wk-footer-border: var(--color-border);
+  --wk-footer-padding: var(--inset-sm) var(--inset-md);
   --wk-pane-gap: var(--layout-gap);
   --wk-pane-padding: var(--inset-md);
   --wk-sidebar-bg: var(--color-bg-surface);

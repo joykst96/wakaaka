@@ -1062,8 +1062,12 @@ textarea.editor-desc {
   padding-left: var(--tree-indent);
   font: var(--font-code);
 }
-.guide-credit {
-  margin: 0;
+
+/* ---------------- 푸터: 태그 데이터 출처 (DESIGN 11절 "푸터") ---------------- */
+.app-footer {
+  padding: var(--wk-footer-padding);
+  border-top: var(--wk-border-width) solid var(--wk-footer-border);
+  background: var(--wk-footer-bg);
   font: var(--font-caption);
   color: var(--color-fg-muted);
 }

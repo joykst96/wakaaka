@@ -6,7 +6,9 @@ import { sql } from "kysely";
 import type { Db } from "../db/connect.ts";
 import { lockOwner } from "../repositories/owners.ts";
 import * as repo from "../repositories/wildcards.ts";
+import { ApiError } from "../http.ts";
 import { USERNAME } from "./auth.ts";
+import { saveVersionIn } from "./wildcards.ts";
 
 /** 관리 명령의 거부. CLI가 메시지를 보여 주고 종료 코드 1로 끝낸다 */
 export class AdminError extends Error {}
@@ -176,6 +178,61 @@ export async function deleteAccount(db: Db, username: string, apply: boolean): P
     }
     await tx.updateTable("owner").set({ deleted_at: sql<Date>`now()` }).where("id", "=", o.id).execute();
     return { username: o.username, wildcards: wcs.length, sessions: sessions.length, favorites: favorites.length, likes: likes.length, folders: folders.length };
+  });
+}
+
+// ---------------------------------------------------------------- 설명 일괄 수정
+
+/**
+ * 각 와일드카드의 최신 문서에서 description만 바꾼 새 버전을 저장한다(소유자와 상관없이). 항목·참조·이름·select·분류는 그대로.
+ * 검사(ID 형식, 값이 문자열, 있는 것, 지우지 않은 것)를 모두 끝낸 뒤에 저장하고, 전부 한 트랜잭션이라 하나라도 실패하면 아무것도 안 바뀐다.
+ * 설명이 이미 같은 것은 건너뛴다. 저장 경로(saveVersionIn)의 검증이 거부하면 그 와일드카드와 이유를 AdminError로 알린다.
+ */
+export async function setDescriptions(db: Db, entries: Record<string, string>, apply: boolean): Promise<{ changed: WcBrief[]; unchanged: number }> {
+  const ids = Object.keys(entries).sort();
+  for (const id of ids) {
+    checkId(id);
+    if (typeof entries[id] !== "string") throw new AdminError(`description must be a string: ${id}`);
+  }
+  return inTx(db, apply, async (tx) => {
+    const lookup = async () => {
+      const rows = new Map<string, repo.WildcardRow>();
+      for (const id of ids) {
+        const w = await repo.getWildcard(tx, id);
+        if (!w) throw new AdminError(`no such wildcard: ${id}`);
+        if (w.deleted_at !== null) throw new AdminError(`deleted wildcard: ${id} (${w.name})`);
+        rows.set(id, w);
+      }
+      return rows;
+    };
+    // 소유자를 ID 순으로 한 번씩 잠근 뒤 다시 읽는다(잠그기 전에 읽은 최신 버전이 낡았을 수 있다)
+    for (const ownerId of [...new Set([...(await lookup()).values()].map((w) => w.owner_id))].sort()) await lockOwner(tx, ownerId);
+    const rows = await lookup();
+    const docs = await repo.latestDocs(tx, ids);
+
+    const changed: WcBrief[] = [];
+    let unchanged = 0;
+    for (const id of ids) {
+      const w = rows.get(id)!;
+      const cur = docs.get(id);
+      if (!cur) throw new Error(`bug: no latest document for ${id}`);
+      const description = entries[id]!;
+      if ((cur.doc.description ?? "") === description) {
+        unchanged++;
+        continue;
+      }
+      const { description: _old, ...rest } = cur.doc;
+      const next = description === "" ? rest : { ...rest, description };
+      try {
+        const r = await saveVersionIn(tx, w, { doc: next });
+        if (r.unchanged) unchanged++;
+        else changed.push({ id, name: w.name, owner: w.owner });
+      } catch (e) {
+        if (e instanceof ApiError) throw new AdminError(`rejected ${id} (${w.name}): ${e.code} ${e.message}${Object.keys(e.detail).length > 0 ? " " + JSON.stringify(e.detail) : ""}`);
+        throw e;
+      }
+    }
+    return { changed, unchanged };
   });
 }
 
