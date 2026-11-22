@@ -1,6 +1,7 @@
 // "랜덤 여자의상"·"랜덤 남자의상" 와일드카드 일회용 작업의 공통 부분 (NOTES 2026-11-21, 11-22).
 // 테마별 의상 줄(<작업 폴더>/themes/*.txt, git 무시)을 태그 CSV와 대조하고 시드 JSON으로 조립한다.
-// 작업 폴더: 여자의상 data/outfits-work(기본값), 남자의상 data/outfits-men-work(OUTFITS_WORK로 지정).
+// 작업 폴더: 여자의상 data/outfits-work(기본값), 남자의상 data/outfits-men-work, 장면 배경 data/backgrounds-work(OUTFITS_WORK로 지정).
+// 의상이 아닌 작업(배경)은 index.json의 profile로 태그 목록·금지 규칙·문구를 바꾼다(아래 Profile).
 // 기본 와일드카드 작업(fixtures/tools/defaults2/)과 같은 방식: 스크립트만 저장소에, 내용과 산출물은 data/에.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -31,17 +32,86 @@ export interface Tag extends TagRecord {
 const BUCKET_SKIP = /작품별|> 코스프레$|벗은 옷|미착용|파손·젖음|후광|피어싱|배색/;
 
 /** 의상 묶음 밖이지만 옷의 모양을 말하는 태그라 허용하는 것 */
-export const EXTRA_OK = new Set([
+const EXTRA_OK = [
   "bare shoulders", "midriff", "zettai ryouiki", "off shoulder", "bare legs", "bare arms", "barefoot", "collarbone",
   "sleeves past wrists", "sleeves past fingers", "skirt set", "shirt tucked in", "midriff peek",
-]);
+];
 
-export function loadTags(): { tags: Tag[]; byPrompt: Map<string, Tag> } {
+/** 텍스트 맨 끝이 ` hair`·` eyes`처럼 옷이 아닌 것 */
+const NOT_CLOTHES = /(^| )(hair|eyes|breasts|girl|girls|boy|boys|background|smile|pose)$|^(solo|looking at viewer|standing|sitting)$/;
+
+/**
+ * 작업 폴더마다 다른 것. 기본값은 의상 작업이고, <작업 폴더>/index.json의 label·avoid·profile로 바꾼다
+ * (profile의 정규식은 문자열로 적는다). 배경 작업(data/backgrounds-work)이 profile을 쓴다.
+ */
+export interface Profile {
+  /** 테마·부품 와일드카드 이름의 앞부분(로그에서 뗀다) */
+  themePrefix: string;
+  partPrefix: string;
+  /** 부품 풀 설명에 적는, 부품을 쓰는 묶음 이름 */
+  comboName: string;
+  /** 기본 와일드카드 가운데 "쓸 수 있는 태그 목록"으로 삼는 묶음과 거기서 빼는 묶음 */
+  buckets: RegExp;
+  bucketSkip: RegExp;
+  /** 목록 밖이어도 경고하지 않는 태그 */
+  extraOk: Set<string>;
+  /** 오류로 막는 태그와 그 문구 */
+  forbid: RegExp;
+  forbidMsg: string;
+  /** 목록 밖 태그 경고의 문구 */
+  outMsg: string;
+  /** 경고만 하는 태그(없으면 null) */
+  avoid: RegExp | null;
+  /** 한 줄의 단위("의상 한 벌")와 세는 말("벌") */
+  unit: string;
+  counter: string;
+  /** 테마·부품 와일드카드의 분류와 묶음의 분류(apps/web/src/lib/categories.ts) */
+  categories: number[];
+  groupCategories: number[];
+  /** tags.ts --reference가 쓰는 파일 이름과 제목 */
+  referenceFile: string;
+  referenceTitle: string;
+}
+
+export function loadProfile(work: string = WORK): Profile {
+  const path = `${work}/index.json`;
+  const index = existsSync(path)
+    ? (JSON.parse(readFileSync(path, "utf8")) as { label?: string; avoid?: string; profile?: Record<string, unknown> })
+    : {};
+  const label = index.label ?? "여자";
+  const p = index.profile ?? {};
+  const str = (k: string, d: string) => (typeof p[k] === "string" ? (p[k] as string) : d);
+  const re = (k: string, d: RegExp) => (typeof p[k] === "string" ? new RegExp(p[k] as string) : d);
+  const nums = (k: string, d: number[]) => (Array.isArray(p[k]) ? (p[k] as number[]) : d);
+  return {
+    themePrefix: str("themePrefix", `${label}의상 > `),
+    partPrefix: str("partPrefix", `${label}의상 부품 > `),
+    comboName: str("comboName", `랜덤 ${label}의상 조합`),
+    buckets: re("buckets", /^(의상|장신구|색·무늬) >/),
+    bucketSkip: re("bucketSkip", BUCKET_SKIP),
+    extraOk: new Set(Array.isArray(p.extraOk) ? (p.extraOk as string[]) : EXTRA_OK),
+    forbid: re("forbid", NOT_CLOTHES),
+    forbidMsg: str("forbidMsg", "옷이 아닌 태그"),
+    outMsg: str("outMsg", "의상 목록 밖 태그"),
+    avoid: index.avoid ? new RegExp(index.avoid) : null,
+    unit: str("unit", "의상 한 벌"),
+    counter: str("counter", "벌"),
+    categories: nums("categories", [6]), // 의복·장신구
+    groupCategories: nums("groupCategories", [6, 12]), // + 프리셋·조합
+    referenceFile: str("referenceFile", "clothing-tags.md"),
+    referenceTitle: str("referenceTitle", "의상 태그 목록"),
+  };
+}
+
+/** 테마 파일(<작업 폴더>/themes/x.txt)이 든 작업 폴더의 설정 */
+export const profileOf = (themeFile: string): Profile => loadProfile(dirname(dirname(themeFile)));
+
+export function loadTags(profile: Profile = loadProfile()): { tags: Tag[]; byPrompt: Map<string, Tag> } {
   const csv = readTagCsv(readFileSync(CSV, "utf8"));
   const bucketOf = new Map<string, string>();
   const d = JSON.parse(readFileSync(DEFAULTS, "utf8")) as { wildcards: Array<{ name: string; doc: { items: Array<{ text?: string }> } }> };
   for (const w of d.wildcards) {
-    if (!/^(의상|장신구|색·무늬) >/.test(w.name) || BUCKET_SKIP.test(w.name)) continue;
+    if (!profile.buckets.test(w.name) || profile.bucketSkip.test(w.name)) continue;
     for (const it of w.doc.items) if (it.text !== undefined) bucketOf.set(it.text.replace(/^\\#/, "#"), w.name);
   }
   const tags = csv.records.map((r): Tag => {
@@ -114,18 +184,8 @@ export interface Checked {
   usedTags: Map<string, number>;
 }
 
-/** 텍스트 맨 끝이 ` hair`·` eyes`처럼 옷이 아닌 것 */
-const NOT_CLOTHES = /(^| )(hair|eyes|breasts|girl|girls|boy|boys|background|smile|pose)$|^(solo|looking at viewer|standing|sitting)$/;
-
-/** 테마 파일이 든 작업 폴더의 index.json에서 "피할 태그" 정규식을 읽는다(없으면 null). 남자의상에서 여자 옷 태그를 경고하는 데 쓴다 */
-export function avoidOf(themeFile: string): RegExp | null {
-  const index = `${dirname(dirname(themeFile))}/index.json`;
-  if (!existsSync(index)) return null;
-  const avoid = (JSON.parse(readFileSync(index, "utf8")) as { avoid?: string }).avoid;
-  return avoid ? new RegExp(avoid) : null;
-}
-
-export function checkLines(lines: Line[], byPrompt: Map<string, Tag>, avoid: RegExp | null = null): Checked {
+export function checkLines(lines: Line[], byPrompt: Map<string, Tag>, profile: Profile = loadProfile()): Checked {
+  const { avoid } = profile;
   const issues: Issue[] = [];
   const combos = new Map<number, string[]>();
   const usedTags = new Map<string, number>();
@@ -175,11 +235,11 @@ export function checkLines(lines: Line[], byPrompt: Map<string, Tag>, avoid: Reg
           continue;
         }
         if (tag.category !== 0) once(l.no, "error", `cat:${t}`, `일반 태그가 아님(분류 ${tag.category}): ${t}`);
-        else if (NOT_CLOTHES.test(t)) once(l.no, "error", `nc:${t}`, `옷이 아닌 태그: ${t}`);
+        else if (profile.forbid.test(t)) once(l.no, "error", `nc:${t}`, `${profile.forbidMsg}: ${t}`);
         else if (tag.postCount < MIN_POSTS) once(l.no, "error", `low:${t}`, `게시물 ${tag.postCount}개뿐인 태그(최소 ${MIN_POSTS}): ${t}`);
         else if (tag.postCount < WARN_POSTS) once(l.no, "warn", `lowW:${t}`, `게시물 ${tag.postCount}개(권장 ${WARN_POSTS} 이상): ${t}`);
         if (avoid?.test(t)) once(l.no, "warn", `avoid:${t}`, `이 작업에서 피하는 태그(index.json의 avoid): ${t}`);
-        if (tag.category === 0 && tag.bucket === null && !EXTRA_OK.has(t)) once(l.no, "warn", `out:${t}`, `의상 목록 밖 태그: ${t}  [${tag.bracket}] ${tag.body.slice(0, 40)}`);
+        if (tag.category === 0 && tag.bucket === null && !profile.extraOk.has(t)) once(l.no, "warn", `out:${t}`, `${profile.outMsg}: ${t}  [${tag.bracket}] ${tag.body.slice(0, 40)}`);
       }
     }
     if (minTags < 3) issues.push({ no: l.no, level: "warn", msg: `태그가 ${minTags}개뿐인 조합이 있다(구체적으로: 4~9개 권장)` });
