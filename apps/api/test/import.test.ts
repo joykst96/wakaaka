@@ -187,6 +187,40 @@ describe("가져오기", () => {
   });
 });
 
+describe("시드 파일 밖을 가리키는 참조 (DESIGN 12절 \"시드\")", () => {
+  const file = (owner: string, wildcards: Array<{ id: string; name: string; items: unknown[] }>) => ({
+    format: "wakaaka-examples/1",
+    owner,
+    wildcards: wildcards.map((w) => ({ id: w.id, name: w.name, categories: [], doc: doc(w.name, w.items) })),
+  });
+
+  it("이미 넣은 내 와일드카드의 ID는 그대로 쓰고, 같은 파일 안의 참조는 새 ID로 바꾼다", async () => {
+    const first = await seedExamples(env.db, file("sample", [{ id: "leafXXXXXXXX", name: "leaf", items: [{ id: "a", text: "red" }] }]));
+    const leaf = first.get("leaf")!;
+    const second = await seedExamples(
+      env.db,
+      file("sample", [
+        { id: "midXXXXXXXXX", name: "mid", items: [{ id: "a", text: "blue" }] },
+        { id: "topXXXXXXXXX", name: "top", items: [{ id: "a", text: `${W(leaf)}, ${W("midXXXXXXXXX")}` }] },
+      ]),
+    );
+    const top = second.get("top")!;
+    const b = await bundleOf(alice, top);
+    expect(Object.keys(b.lock).sort()).toEqual([leaf, second.get("mid")!, top].sort());
+    const r = expand(b, "0");
+    expect(r.ok && r.text).toBe("red, blue");
+  });
+
+  it("없는 ID나 남의 와일드카드 ID는 저장 검증이 막는다", async () => {
+    const theirs = (await seedExamples(env.db, file("sample", [{ id: "leafXXXXXXXX", name: "leaf", items: [{ id: "a", text: "red" }] }]))).get("leaf")!;
+    for (const [owner, target] of [["sample", "nope00000000"], ["other", theirs]] as const) {
+      await expect(seedExamples(env.db, file(owner, [{ id: "topXXXXXXXXX", name: "top", items: [{ id: "a", text: W(target) }] }]))).rejects.toMatchObject({
+        code: "E_REF_NOT_FOUND",
+      });
+    }
+  });
+});
+
 describe("예시 와일드카드로 가져오기", () => {
   let examples: unknown;
   beforeAll(() => {

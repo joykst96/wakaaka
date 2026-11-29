@@ -35,12 +35,14 @@ export async function seedExamples(db: Db, examples: unknown, username?: string)
     const done = map.get(exId);
     if (done) return done;
     const w = byId.get(exId);
-    if (!w) throw new Error(`example references unknown wildcard ${exId}`);
+    // 파일에 없는 ID는 이 계정에 이미 있는 와일드카드로 보고 그대로 쓴다(DESIGN 12절 "시드").
+    // 그 계정의 살아 있는 와일드카드가 아니면 아래 createWildcard의 저장 검증이 E_REF_NOT_FOUND로 막는다.
+    if (!w) return exId;
     if (visiting.has(exId)) throw new Error(`example cycle at ${w.name}`);
     visiting.add(exId);
     const parsed = rebuildDoc(w.doc, w.name, (id) => id); // 스키마 검사 겸 참조 목록
     for (const r of docRefs(parsed)) await visit(r.target);
-    const doc = rebuildDoc(w.doc, w.name, (id) => map.get(id)!);
+    const doc = rebuildDoc(w.doc, w.name, (id) => map.get(id) ?? id); // 파일에 없는 ID는 그대로
     const r = await createWildcard(db, owner, { doc, categories: w.categories });
     for (const warn of r.warnings) console.warn(`seed warning: ${w.name}: ${warn.code}`);
     map.set(exId, r.id);

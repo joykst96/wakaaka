@@ -655,6 +655,7 @@ Impact Pack 와일드카드 노드(`ImpactWildcardProcessor`·`ImpactWildcardEnc
   2. 서버에서 `docker compose -p wakaaka-test up -d --build`를 실행한다.
 - `compose.yml`과 `.env`는 `~/docker/wakaaka-test`에 둔다. DB는 이름 있는 볼륨에 두고, `deploy/test-reset.sh`로 비운 뒤 시드를 다시 넣는다.
 - 시드: 예시 와일드카드는 `fixtures/`의 재료 CSV(분야별 태그 목록)로 생성기가 현재 스키마에 맞춰 만든다. 와일드카드 문서를 저장해 두지 않는 이유는 스키마가 바뀔 때마다 고쳐야 해서다. 태그 테이블은 태그 CSV(6절 "태그 데이터 원천")에서 가져온다.
+  - 시드 파일(`wakaaka-examples/1`)의 참조는 보통 같은 파일 안의 와일드카드를 가리키고, 넣을 때 서버가 준 새 ID로 바꿔 쓴다. **파일에 없는 ID를 가리키는 참조는 그 계정에 이미 있는 와일드카드의 ID로 보고 그대로 둔다**(2026-11-29, 캐릭터 통합 묶음이 먼저 넣은 머리·의상·배경 세트를 부르려고). 그 ID가 그 계정의 살아 있는 와일드카드가 아니면 일반 저장 검증이 `E_REF_NOT_FOUND`로 막는다. 그래서 이런 파일은 넣을 서버마다(테스트, 운영) 그 서버의 ID로 따로 만든다.
   - 태그 CSV(16~28MB)는 저장소에 넣지 않는다(사용자 결정, 2026-11-04). 배포 스크립트가 이 PC의 CSV를 `~/docker/wakaaka-test/data/`로 따로 보내고(해시가 같으면 건너뜀) compose가 app에 읽기 전용으로 마운트한다. `test-reset.sh`가 컨테이너 안에서 가져오기를 돌린다. 로컬 DB는 `npm run tags:import -w @wakaaka/api -- <csv>`.
 - Python 테스트에 pytest를 쓰지 않는다. ComfyUI가 쓰는 `python_embeded`에 패키지를 늘리지 않기 위해서다.
 - 노드 테스트는 마지막에 한다. 그 전까지는 `curl`로 `/api/w/{id}/bundle`과 `/resolve` 응답을 확인한다.
