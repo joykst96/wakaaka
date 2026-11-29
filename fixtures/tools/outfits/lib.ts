@@ -72,6 +72,8 @@ export interface Profile {
   /** 테마·부품 와일드카드의 분류와 묶음의 분류(apps/web/src/lib/categories.ts) */
   categories: number[];
   groupCategories: number[];
+  /** 쓸 수 있는 태그 분류(CSV의 category). 기본은 일반(0)만. 화풍 작업은 메타(5)도 쓴다 */
+  tagCategories: number[];
   /** tags.ts --reference가 쓰는 파일 이름과 제목 */
   referenceFile: string;
   referenceTitle: string;
@@ -104,6 +106,7 @@ export function loadProfile(work: string = WORK): Profile {
     partCounter: str("partCounter", "점"),
     categories: nums("categories", [6]), // 의복·장신구
     groupCategories: nums("groupCategories", [6, 12]), // + 프리셋·조합
+    tagCategories: nums("tagCategories", [0]),
     referenceFile: str("referenceFile", "clothing-tags.md"),
     referenceTitle: str("referenceTitle", "의상 태그 목록"),
   };
@@ -240,12 +243,13 @@ export function checkLines(lines: Line[], byPrompt: Map<string, Tag>, profile: P
           once(l.no, "error", `unk:${l.no}:${t}`, `없는 태그: "${t}"${suggest(t, byPrompt)}`);
           continue;
         }
-        if (tag.category !== 0) once(l.no, "error", `cat:${t}`, `일반 태그가 아님(분류 ${tag.category}): ${t}`);
+        const allowed = profile.tagCategories.includes(tag.category);
+        if (!allowed) once(l.no, "error", `cat:${t}`, `쓸 수 없는 분류의 태그(분류 ${tag.category}, 쓸 수 있는 것 ${profile.tagCategories.join("·")}): ${t}`);
         else if (profile.forbid.test(t)) once(l.no, "error", `nc:${t}`, `${profile.forbidMsg}: ${t}`);
         else if (tag.postCount < MIN_POSTS) once(l.no, "error", `low:${t}`, `게시물 ${tag.postCount}개뿐인 태그(최소 ${MIN_POSTS}): ${t}`);
         else if (tag.postCount < WARN_POSTS) once(l.no, "warn", `lowW:${t}`, `게시물 ${tag.postCount}개(권장 ${WARN_POSTS} 이상): ${t}`);
         if (avoid?.test(t)) once(l.no, "warn", `avoid:${t}`, `이 작업에서 피하는 태그(index.json의 avoid): ${t}`);
-        if (tag.category === 0 && tag.bucket === null && !profile.extraOk.has(t)) once(l.no, "warn", `out:${t}`, `${profile.outMsg}: ${t}  [${tag.bracket}] ${tag.body.slice(0, 40)}`);
+        if (allowed && tag.bucket === null && !profile.extraOk.has(t)) once(l.no, "warn", `out:${t}`, `${profile.outMsg}: ${t}  [${tag.bracket}] ${tag.body.slice(0, 40)}`);
       }
     }
     if (minTags < 3) issues.push({ no: l.no, level: "warn", msg: `태그가 ${minTags}개뿐인 조합이 있다(구체적으로: 4~9개 권장)` });
