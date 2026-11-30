@@ -64,8 +64,9 @@ docker compose -p $PROJECT up -d --wait
 printf '%s %s\n' "$REV" "\$(date -Is)" >> deployed
 # 커밋 태그는 deployed에 적힌 최근 5개만 남긴다(rollback.sh용). 이미지 생성 시각은 빌드마다 같게 찍힐 수 있어 쓰지 않는다(NOTES).
 # 쓰는 중인 이미지는 docker가 지우지 않는다
+# 지울 태그가 없으면 grep이 1로 끝난다. 그대로 두면 pipefail로 여기서 멈춘다(배포는 끝났는데 실패로 보인다)
 keep=\$(awk '{print \$1}' deployed | tac | awk '!seen[\$0]++' | head -5)
-docker images wakaaka-app --format '{{.Tag}}' | grep -v -x -e latest -e "\$keep" | while read -r t; do docker rmi "wakaaka-app:\$t" > /dev/null 2>&1 || true; done
+docker images wakaaka-app --format '{{.Tag}}' | { grep -v -x -e latest -e "\$keep" || [ \$? = 1 ]; } | while read -r t; do docker rmi "wakaaka-app:\$t" > /dev/null 2>&1 || true; done
 docker compose -p $PROJECT ps
 REMOTE
 )
