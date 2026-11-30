@@ -236,6 +236,13 @@ SELECT d.wildcard_id, d.hash, c.doc FROM deps d JOIN wc_content c USING (hash); 
 
 와일드카드 조회와 `/api/w/*`는 로그인 없이 쓸 수 있다(모두 공개). 폴더 정보는 `/api/folders`에만 나오고, 내 목록(`GET /api/wildcards`)을 포함한 다른 응답에는 넣지 않는다. lock이 있는 요청은 결과가 고정이라 Cloudflare에서 캐시한다(Cache Rule, 10절 "운영 배포").
 
+### 다른 출처의 웹 페이지에서 읽기 (CORS, 2026-11-30, 사용자 결정)
+
+다른 사이트의 웹 페이지(webanima의 프롬프트 와일드카드)가 브라우저에서 직접 부를 수 있게, 공개 읽기 세 경로의 응답에만 `Access-Control-Allow-Origin: *`를 붙인다: `GET /api/w/{id}/bundle`, `GET /api/w/{id}/meta`, `GET /api/users/{username}/wildcards`. 404 같은 오류 응답에도 붙인다(페이지가 이유를 읽을 수 있게).
+
+- 세 경로 모두 로그인 없이 누구나 읽는 데이터라 새로 드러나는 것이 없다. `Access-Control-Allow-Credentials`는 붙이지 않으므로 쿠키를 실은 요청의 응답은 브라우저가 페이지에 넘기지 않는다.
+- 그 밖의 경로(계정, 쓰기, 폴더, 즐겨찾기, 둘러보기, 태그, `/resolve`)에는 붙이지 않는다. 프리플라이트(OPTIONS)도 받지 않는다. 세 경로는 헤더를 더하지 않은 GET이라 프리플라이트가 없다.
+
 ### 태그 자동완성 (Phase 5, 2026-11-04)
 
 - `q`에 한글이 있으면 한국어 검색, 없으면 영문 검색. 앞뒤 공백을 지우고 비면 빈 목록. 64자, 문자열 검사(9절). 결과는 최대 20개, 각 `{name, category, postCount, body, keywords}`.

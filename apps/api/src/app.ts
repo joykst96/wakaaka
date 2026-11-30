@@ -1,6 +1,6 @@
 // Hono 앱. routes/(입력 검증) → services/(로직) → repositories/(SQL).
 
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { BASE62_12 } from "@wakaaka/core";
@@ -80,6 +80,15 @@ export function createApp({ db, webDir, rateLimit: limits }: AppDeps) {
     await sql`select 1`.execute(db);
     return json(c, { ok: true });
   });
+
+  // 다른 출처의 웹 페이지가 읽어도 되는 공개 GET(DESIGN 7절 "다른 출처의 웹 페이지에서 읽기"). 쿠키를 싣는 요청은 허용하지 않는다
+  const publicRead: MiddlewareHandler = async (c, next) => {
+    await next();
+    if (c.req.method === "GET") c.header("Access-Control-Allow-Origin", "*");
+  };
+  app.use("/api/w/:id/bundle", publicRead);
+  app.use("/api/w/:id/meta", publicRead);
+  app.use("/api/users/:username/wildcards", publicRead);
 
   app.use("/api/*", async (c, next) => {
     const token = getCookie(c, SESSION_COOKIE);
