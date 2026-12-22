@@ -9,12 +9,16 @@
   /* ---------------- 공통 ---------------- */
   --wk-border-width: var(--border-width-thin);
   --wk-radius: var(--radius-md);
-  --wk-radius-lg: var(--radius-xl);
   --wk-z-drawer: var(--z-overlay);
   --wk-z-popover: var(--z-dropdown);
   /* 우클릭 메뉴와 끄는 표시(DESIGN 11절 "우클릭 메뉴"). 모바일 서랍(--wk-z-drawer) 위에 뜬다 */
   --wk-z-menu: var(--z-modal);
   --wk-z-sticky: var(--z-sticky);
+  /* 위에 붙는 줄의 높이. 실제 값은 app/measure.ts가 재서 덮어쓰고, 여기 값은 재기 전의 근사치다 */
+  --wk-header-height: var(--space-10);
+  --wk-tab-bar-height: var(--space-8);
+  /* 마우스를 올린 행의 보조 글자. fg-muted는 다크의 bg-muted 위에서 4.30:1이라 본문색으로 올린다 */
+  --wk-hover-fg-muted: var(--color-fg);
 
   /* ---------------- 편집 화면 탭 ---------------- */
   --tab-bar-bg: var(--color-bg-sunken);
@@ -23,6 +27,7 @@
   --tab-bg-hover: var(--color-bg-muted);
   --tab-bg-active: var(--color-bg);
   --tab-fg: var(--color-fg-muted);
+  --tab-fg-hover: var(--color-fg);
   --tab-fg-active: var(--color-fg);
   --tab-accent: var(--color-accent);
   --tab-dirty: var(--color-warning);
@@ -35,7 +40,6 @@
   --wk-header-bg: var(--color-bg-surface);
   --wk-header-border: var(--color-border);
   --wk-header-padding: var(--inset-sm) var(--inset-md);
-  --theme-icon-size: var(--space-4); /* 머리줄 테마 전환 버튼의 해/달 (DESIGN 10절) */
   /* 푸터: 태그 데이터 출처 한 줄 (DESIGN 11절 "푸터"). 머리줄과 같은 바탕과 선 */
   --wk-footer-bg: var(--color-bg-surface);
   --wk-footer-border: var(--color-border);
@@ -54,11 +58,16 @@
   --wk-drawer-shadow: var(--shadow-lg);
   --wk-scrim: var(--color-scrim);
 
+  /* ---------------- 폼 (로그인, 가입, 설정) ---------------- */
+  /* 공용 3층의 --field-gap, --action-gap과 같은 단계 */
+  --form-field-gap: var(--space-2_5);
+  --form-action-gap: var(--space-3_5);
+
   /* ---------------- 편집기 (CodeMirror 테마) ---------------- */
   --editor-bg: var(--color-bg-sunken);
   --editor-fg: var(--color-fg);
   --editor-font: var(--font-code);
-  --editor-border: var(--color-border);
+  --editor-border: var(--color-border-control); /* 입력칸이라 컨트롤 선(3:1) */
   --editor-border-focus: var(--color-accent);
   --editor-padding: var(--space-1_5) var(--space-2);
   --editor-radius: var(--radius-md);
@@ -110,6 +119,7 @@
   --ref-chip-missing-bg: var(--color-danger-subtle);
   --ref-chip-missing-fg: var(--color-danger);
   --ref-chip-origin-fg: var(--color-fg-muted);
+  --ref-chip-origin-fg-hover: var(--color-fg); /* fg-muted는 hover 바탕 위에서 4.5:1이 안 된다 */
   --ref-chip-radius: var(--radius-sm);
   --ref-chip-padding-x: var(--space-1);
   --ref-chip-font: var(--font-body-sm);
@@ -138,6 +148,7 @@
   --item-empty-title-font: var(--font-heading);
   --item-empty-hint-font: var(--font-body-sm);
   --item-empty-hint-fg: var(--color-fg-muted);
+  --item-empty-hint-fg-hover: var(--color-fg);
   --item-empty-cta-bg-hover: var(--color-accent-solid-hover); /* 카드에 마우스를 올리면 안쪽 버튼 모양도 hover */
   /* 가운데 + 아이콘: 글자(+)는 글꼴마다 위아래 자리가 달라 원 안에서 내려앉는다. 막대 두 개를 정중앙에 그린다 */
   --item-empty-icon-size: var(--space-8);

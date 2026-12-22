@@ -1,6 +1,7 @@
 // 앱 틀: 머리줄, 왼쪽 사이드바(900px 아래에서는 서랍), 화면. DESIGN 11절.
 
 import { useEffect, useState } from "react";
+import { heightTo } from "./app/measure.ts";
 import { Link, useRoute } from "./app/router.tsx";
 import { SessionProvider, useSession } from "./app/session.tsx";
 import { TabsProvider, useTabs } from "./app/tabs.tsx";
@@ -15,6 +16,8 @@ import { LoginPage, SettingsPage, SignupPage, UserPage } from "./pages/AccountPa
 import { ExplorePage } from "./pages/ExplorePage.tsx";
 import { FoldersPage } from "./pages/FoldersPage.tsx";
 import { WildcardPage } from "./pages/WildcardPage.tsx";
+
+const headerRef = heightTo("--wk-header-height");
 
 export function App() {
   return (
@@ -67,7 +70,7 @@ function Shell() {
 
   return (
     <div className="app">
-      <header className="app-header">
+      <header ref={headerRef} className="app-header">
         <button type="button" className="btn btn-ghost btn-sm drawer-toggle" aria-expanded={drawer} aria-controls="sidebar" onClick={() => setDrawer(!drawer)}>
           ☰ 메뉴
         </button>

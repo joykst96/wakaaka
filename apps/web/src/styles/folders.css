@@ -24,6 +24,9 @@
   flex: none;
   color: var(--color-fg-muted);
 }
+.folder-toggle:hover .folder-caret {
+  color: var(--wk-hover-fg-muted);
+}
 .folder-items {
   padding-inline-start: var(--inset-md);
 }
@@ -84,6 +87,11 @@
   gap: var(--gap-xs);
   white-space: nowrap;
 }
+/* .input의 폭 100%를 풀어 "n개를 [폴더] 옮기기"가 한 줄에 놓이게 한다 */
+.folders-bar-move .input {
+  width: auto;
+  max-width: 100%;
+}
 .folders-bar .label {
   white-space: nowrap;
 }
@@ -117,7 +125,9 @@
   flex: none;
   font: var(--font-body-sm);
 }
-
+.folders-item:hover .folders-where {
+  color: var(--wk-hover-fg-muted);
+}
 
 /* ---------------- 우클릭 메뉴, 새 폴더 칸, 끌어 놓기 (DESIGN 11절 "우클릭 메뉴", "끌어 놓기") ---------------- */
 .folder-tree {
@@ -141,7 +151,10 @@
 }
 .folder-menu-item:focus-visible,
 .folder-menu-item:focus {
-  outline: none;
+  /* 평소에는 바탕색이 포커스 표시다. 고대비 모드는 바탕색을 지우고 이 투명 선을 보이게 한다.
+     .popover가 overflow: hidden이라 안쪽으로 그린다 */
+  outline: var(--focus-ring-width) solid transparent;
+  outline-offset: calc(-1 * var(--focus-ring-width));
   background: var(--color-bg-selected);
 }
 .folder-menu-item.is-danger {

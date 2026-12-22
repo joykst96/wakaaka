@@ -10,7 +10,8 @@ export const wakaakaTheme = EditorView.theme({
     border: "var(--wk-border-width) solid var(--editor-border)",
     borderRadius: "var(--editor-radius)",
   },
-  "&.cm-focused": { outline: "none", borderColor: "var(--editor-border-focus)" },
+  // 투명 선은 고대비 모드에서 보이는 포커스 표시다
+  "&.cm-focused": { outline: "var(--focus-ring-width) solid transparent", borderColor: "var(--editor-border-focus)" },
   ".cm-content": { font: "var(--editor-font)", padding: "var(--editor-padding)", caretColor: "var(--editor-caret)" },
   ".cm-line": { padding: "0" },
   ".cm-scroller": { font: "var(--editor-font)" },
@@ -43,6 +44,7 @@ export const wakaakaTheme = EditorView.theme({
   ".wk-chip:hover": { background: "var(--ref-chip-bg-hover)" },
   ".wk-chip-missing": { background: "var(--ref-chip-missing-bg)", color: "var(--ref-chip-missing-fg)", borderColor: "var(--ref-chip-missing-fg)" },
   ".wk-chip-origin": { color: "var(--ref-chip-origin-fg)" },
+  ".wk-chip:hover .wk-chip-origin": { color: "var(--ref-chip-origin-fg-hover)" },
 
   // 오류 밑줄 (lint)
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--editor-error-underline)" },

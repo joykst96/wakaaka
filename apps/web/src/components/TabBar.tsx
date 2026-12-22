@@ -2,10 +2,13 @@
 
 import { useRef, type DragEvent } from "react";
 import { getMeta, requestMeta, useMetaVersion } from "../app/cache.ts";
+import { heightTo } from "../app/measure.ts";
 import { Link } from "../app/router.tsx";
 import { useSession } from "../app/session.tsx";
 import { useTabs } from "../app/tabs.tsx";
 import { routeOf, type TabKey } from "../lib/tabs.ts";
+
+const barRef = heightTo("--wk-tab-bar-height");
 
 export function TabBar() {
   const { keys, active, dirty, close, move } = useTabs();
@@ -29,7 +32,7 @@ export function TabBar() {
   };
 
   return (
-    <div className="tab-bar" role="tablist" aria-label="열린 와일드카드">
+    <div ref={barRef} className="tab-bar" role="tablist" aria-label="열린 와일드카드">
       {keys.map((k, i) => {
         const o = owner(k);
         return (

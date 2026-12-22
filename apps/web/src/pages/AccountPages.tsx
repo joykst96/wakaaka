@@ -51,23 +51,25 @@ export function LoginPage() {
     <div className="page page-narrow">
       <h1 className="page-title">로그인</h1>
       <form className="panel form" onSubmit={submit}>
-        <div className="field">
-          <label className="label" htmlFor="u">
-            아이디
-          </label>
-          <input id="u" className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+        <div className="form-fields">
+          <div className="field">
+            <label className="label" htmlFor="u">
+              아이디
+            </label>
+            <input id="u" className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="p">
+              비밀번호
+            </label>
+            <input id="p" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </div>
+          {error && (
+            <p className="text-danger" role="alert">
+              {error}
+            </p>
+          )}
         </div>
-        <div className="field">
-          <label className="label" htmlFor="p">
-            비밀번호
-          </label>
-          <input id="p" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </div>
-        {error && (
-          <p className="text-danger" role="alert">
-            {error}
-          </p>
-        )}
         <button className="btn btn-block" disabled={busy}>
           로그인
         </button>
@@ -110,33 +112,35 @@ export function SignupPage() {
         <strong>아이디·비밀번호 찾기 기능이 없습니다.</strong> 이메일을 받지 않으므로, 비밀번호를 잊으면 계정과 그 와일드카드를 되찾을 방법이 없습니다. 비밀번호를 따로 적어 두세요.
       </div>
       <form className="panel form" onSubmit={submit}>
-        <div className="field">
-          <label className="label" htmlFor="u">
-            아이디 <span className="text-muted">영문·숫자·_·- 3~32자, 대소문자 구분 없이 하나</span>
+        <div className="form-fields">
+          <div className="field">
+            <label className="label" htmlFor="u">
+              아이디 <span className="text-muted">영문·숫자·_·- 3~32자, 대소문자 구분 없이 하나</span>
+            </label>
+            <input id="u" className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} pattern="[A-Za-z0-9_\-]{3,32}" required />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="p">
+              비밀번호 <span className="text-muted">8자 이상</span>
+            </label>
+            <input id="p" className="input" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="p2">
+              비밀번호 확인
+            </label>
+            <input id="p2" className="input" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} required />
+          </div>
+          <label className="label">
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+            찾기 기능이 없다는 것을 이해했습니다. 모든 와일드카드는 공개됩니다.
           </label>
-          <input id="u" className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} pattern="[A-Za-z0-9_\-]{3,32}" required />
+          {error && (
+            <p className="text-danger" role="alert">
+              {error}
+            </p>
+          )}
         </div>
-        <div className="field">
-          <label className="label" htmlFor="p">
-            비밀번호 <span className="text-muted">8자 이상</span>
-          </label>
-          <input id="p" className="input" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="p2">
-            비밀번호 확인
-          </label>
-          <input id="p2" className="input" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} required />
-        </div>
-        <label className="label">
-          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          찾기 기능이 없다는 것을 이해했습니다. 모든 와일드카드는 공개됩니다.
-        </label>
-        {error && (
-          <p className="text-danger" role="alert">
-            {error}
-          </p>
-        )}
         <button className="btn btn-block" disabled={busy || !agree}>
           가입
         </button>
@@ -185,29 +189,31 @@ export function SettingsPage() {
       <h1 className="page-title">설정</h1>
       <form className="panel form" onSubmit={change}>
         <h2 className="panel-title">비밀번호 변경</h2>
-        <div className="field">
-          <label className="label" htmlFor="c">
-            현재 비밀번호
-          </label>
-          <input id="c" className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+        <div className="form-fields">
+          <div className="field">
+            <label className="label" htmlFor="c">
+              현재 비밀번호
+            </label>
+            <input id="c" className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="n">
+              새 비밀번호 <span className="text-muted">8자 이상</span>
+            </label>
+            <input id="n" className="input" type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="n2">
+              새 비밀번호 확인
+            </label>
+            <input id="n2" className="input" type="password" autoComplete="new-password" value={next2} onChange={(e) => setNext2(e.target.value)} required />
+          </div>
+          {msg && (
+            <p className="text-danger" role="alert">
+              {msg}
+            </p>
+          )}
         </div>
-        <div className="field">
-          <label className="label" htmlFor="n">
-            새 비밀번호 <span className="text-muted">8자 이상</span>
-          </label>
-          <input id="n" className="input" type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="n2">
-            새 비밀번호 확인
-          </label>
-          <input id="n2" className="input" type="password" autoComplete="new-password" value={next2} onChange={(e) => setNext2(e.target.value)} required />
-        </div>
-        {msg && (
-          <p className="text-danger" role="alert">
-            {msg}
-          </p>
-        )}
         <button className="btn">바꾸기</button>
       </form>
       <div className="panel form">
