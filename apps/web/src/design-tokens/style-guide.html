@@ -126,7 +126,7 @@
       .model-row {
         display: flex;
         gap: var(--gap-sm);
-        align-items: stretch;
+        align-items: center; /* 늘리지 않는다: 아이콘 버튼의 제 높이가 입력창과 같은지 여기서 보인다 */
       }
       table {
         width: 100%;
@@ -215,6 +215,7 @@
                 <div class="model-row">
                   <select class="input"><option>Anima Base</option></select>
                   <button class="icon-btn" type="button" aria-label="고급 옵션">⚙</button>
+                  <button class="icon-btn" type="button" aria-label="고급 옵션 (비활성)" disabled>⚙</button>
                 </div>
               </div>
               <div class="field">
@@ -227,6 +228,8 @@
                   <button class="chip" aria-pressed="true">1:1</button>
                   <button class="chip" aria-pressed="false">3:4</button>
                   <button class="chip" aria-pressed="false">16:9</button>
+                  <button class="chip" aria-pressed="false" disabled>비활성</button>
+                  <button class="chip" aria-pressed="true" disabled>선택·비활성</button>
                 </div>
               </div>
               <div class="field">

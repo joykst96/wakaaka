@@ -76,6 +76,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  height: var(--control-height); /* 안에 든 것(글자·SVG)의 크기와 무관하게 입력창·버튼과 같은 높이 */
   padding: 0 var(--icon-button-padding-x);
   border: var(--border-width-thin) solid var(--icon-button-border);
   border-radius: var(--icon-button-radius);
@@ -91,6 +92,12 @@
 .icon-btn:hover {
   color: var(--icon-button-fg-hover);
   border-color: var(--icon-button-border-hover);
+}
+.icon-btn:disabled,
+.icon-btn[aria-disabled="true"] {
+  color: var(--icon-button-fg-disabled);
+  border-color: var(--icon-button-border-disabled);
+  cursor: not-allowed;
 }
 
 /* ---------------- 테마 전환 버튼 ----------------
@@ -238,6 +245,13 @@ select.input {
   border-color: var(--chip-border-selected);
   background: var(--chip-bg-selected);
   color: var(--chip-fg-selected);
+}
+/* 비활성: hover·선택 규칙보다 뒤에 두어 이긴다. 배경은 건드리지 않아서 선택된 채 잠긴 칩은 선택 배경으로 구분된다 */
+.chip:disabled,
+.chip[aria-disabled="true"] {
+  border-color: var(--chip-border-disabled);
+  color: var(--chip-fg-disabled);
+  cursor: not-allowed;
 }
 
 /* ---------------- 배지 ---------------- */

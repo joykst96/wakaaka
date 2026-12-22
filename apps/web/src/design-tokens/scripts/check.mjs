@@ -5,10 +5,11 @@
 //  4) 색 이름 = 명도 — 팔레트 색 --{hue}-{L}의 L이 실제 OKLCH 명도(%)와 1.5 넘게 다르면 실패
 //  5) 미사용 팔레트 — 어디서도 안 쓰는 1층 색·투명도 토큰은 경고만
 //     (간격·라운드·글자 크기 같은 스케일은 앱이 쓰라고 둔 것이라 검사하지 않는다)
+//  6) 토큰 덮어쓰기 — 토큰 층 밖(ui.css·앱)에서 토큰 이름에 새 값을 주면 경고만 (일부러 그 영역만 바꾸는 경우가 있다)
 //  앱 파일을 넘기면 그 파일도 검사한다 (.html은 <style>과 style 속성만):
 //     색·시간 리터럴과 미정의 참조는 실패, 길이 리터럴은 "고유 치수"로 목록만 보여 준다
 //     (라이트박스 버튼 크기처럼 그 화면에만 있는 치수는 토큰이 아니어도 된다 — 대신 눈에 보이게).
-//     1층 팔레트 색(--gray-22 등)을 직접 참조해도 실패다. 테마가 바뀌어도 따라 바뀌지 않기 때문이다.
+//     1층 팔레트 색(--gray-22 등)을 직접 참조해도 실패다(3층·ui.css도 같다). 테마가 바뀌어도 따라 바뀌지 않기 때문이다.
 //     @media 조건은 var()를 쓸 수 없으므로 제외한다.
 //  --tokens: 이 저장소 대신 프로젝트가 든 토큰(폴더 사본이나 번들)을 기준으로 삼는다. source.mjs 참고.
 //  잡지 못하는 것: white·black 같은 색 이름, 굵기·행간·z-index·opacity 숫자, JS 객체의 숫자 값(padding: 12).
@@ -70,19 +71,27 @@ for (const f of files) {
     const at = `${f.path}:${lineOf(f.css, m.index)}`;
     if (!definedIn.has(name)) errors.push(`미정의 참조 ${name}  (${at})`);
     else if (definedIn.get(name) > f.layer) errors.push(`참조 방향 위반: ${f.layer}층이 ${definedIn.get(name)}층 토큰 ${name}를 참조  (${at})`);
-    else if (f.layer === APP && paletteColors.has(name)) errors.push(`앱 코드가 1층 팔레트 색 ${name}를 직접 참조 — 2층 역할 토큰을 쓴다  (${at})`);
+    else if (f.layer >= 3 && paletteColors.has(name))
+      errors.push(`${f.layer === APP ? "앱 코드가" : f.layer === 3 ? "3층이" : "ui.css·base.css가"} 1층 팔레트 색 ${name}를 직접 참조 — 2층 역할 토큰을 쓴다  (${at})`);
   }
+  // 6) 토큰 덮어쓰기: 토큰 층 밖에서 토큰 이름에 새 값을 준 곳
+  if (f.layer > 3)
+    for (const m of f.css.matchAll(/(--[\w-]+)\s*:/g))
+      if (definedIn.get(m[1]) <= 3) warnings.push(`토큰 덮어쓰기 ${m[1]}  (${f.path}:${lineOf(f.css, m.index)})`);
   // 1) 날 값 검사 (1층 제외)
   if (f.layer === 1) continue;
   const raw = [
     /#[0-9a-fA-F]{3,8}\b/g,
-    /\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/g,
-    /(?<![\w-])\d*\.?\d+(?:px|rem|em|ms|s|vh|vw|%)(?![\w-])/g,
+    /\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\(/g, // color-mix(는 토큰을 섞는 데 쓰므로 여기 걸리지 않는다
+    /(?<![\w-])-?\d*\.?\d+(?:px|rem|em|ms|s|vh|vw|%)(?![\w-])/g,
   ];
-  const allowed = new Set(["100%", "50%", "100vw"]); // 레이아웃·기하 의미의 상대값 (50% = 가운데)
+  const allowed = new Set(["100%", "50%", "100vw"]); // 레이아웃·기하 의미의 상대값 (50% = 가운데). 부호는 보지 않는다
+  // #add·#fade처럼 16진수로 읽히는 id 선택자: 뒤에 처음 오는 구분자가 "{"면 값이 아니라 선택자다.
+  // JS·JSX는 값 뒤에도 "{"가 올 수 있어서 CSS·HTML에서만 본다.
+  const isIdSelector = (m) => m[0][0] === "#" && /\.(?:css|html)$/.test(f.path) && /^[^;{}]*\{/.test(f.css.slice(m.index));
   for (const re of raw)
     for (const m of f.css.matchAll(re)) {
-      if (allowed.has(m[0])) continue;
+      if (allowed.has(m[0].replace(/^-/, "")) || isIdSelector(m)) continue;
       const at = `${f.path}:${lineOf(f.css, m.index)}`;
       if (f.layer < APP) errors.push(`날 값 "${m[0]}"  (${at})`);
       else if (/(?:%|vh|vw)$/.test(m[0])) continue; // 앱의 상대 단위는 배치 의미라 허용

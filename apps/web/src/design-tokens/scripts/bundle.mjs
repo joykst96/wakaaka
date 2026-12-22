@@ -12,7 +12,7 @@ if (!out) {
 const layers = ["tokens/1-primitives.css", "tokens/2-semantic.css", "tokens/3-components.css"];
 const header =
   "/* 생성 파일 — 직접 고치지 말 것.\n" +
-  "   원본: C:\\workspace\\design-tokens (tokens/1-primitives.css · 2-semantic.css · 3-components.css)\n" +
+  "   원본: design-tokens 저장소 (tokens/1-primitives.css · 2-semantic.css · 3-components.css)\n" +
   "   다시 만들기: node <design-tokens>/scripts/bundle.mjs <이 파일 경로> */\n\n";
 writeFileSync(out, header + layers.map((p) => readFileSync(join(root, p), "utf8")).join("\n"));
 console.log(`${out} ← ${layers.length}개 층`);
