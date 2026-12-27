@@ -63,4 +63,12 @@ describe("Impact Pack 내보내기", () => {
     expect(r.status).toBe(422);
     expect(r.body.error.expand.code).toBe("E_DEPTH");
   });
+
+  it("참조가 겹겹이 불어나는 묶음은 저장되지만 내보내기는 422 E_BUDGET으로 바로 끝난다", async () => {
+    let prev = await alice.create(doc("b0", [{ id: "a", text: "leaf" }]));
+    for (let i = 1; i < 10; i++) prev = await alice.create(doc(`b${i}`, [{ id: "a", text: W(prev).repeat(20) }]));
+    const r = await new Client(env).get(`/api/w/${prev}/export?format=impact`);
+    expect(r.status).toBe(422);
+    expect(r.body.error).toMatchObject({ code: "E_EXPAND", expand: { code: "E_BUDGET" } });
+  });
 });

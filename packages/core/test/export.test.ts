@@ -2,7 +2,7 @@
 // 여기서는 변환 모양, 경고, 오류 전달을 본다.
 
 import { describe, expect, test } from "vitest";
-import { toImpactPrompt } from "../src/export.ts";
+import { IMPACT_WORK_LIMIT, toImpactPrompt } from "../src/export.ts";
 
 const bundle = (items: unknown[], extra: Record<string, unknown> = {}, docs: Record<string, unknown> = {}, lock: Record<string, string> = {}) => ({
   format: 1,
@@ -124,5 +124,45 @@ describe("오류", () => {
     const r = toImpactPrompt(b);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.text.split("leaf").length - 1).toBe(2 ** 13);
+  });
+});
+
+// 상한이 없으면 아래 묶음들은 끝나지 않거나 메모리가 모자란다(로그인 없이 부르는 API가 멈춘다)
+describe("작업량 상한", () => {
+  const code = (b: unknown) => {
+    const r = toImpactPrompt(b);
+    return r.ok ? "ok" : r.error.code;
+  };
+  const id = (d: number) => ("W" + d).padEnd(12, "w");
+  /** 와일드카드 n개의 사슬. 마지막만 leaf, 나머지는 다음 것을 가리키는 항목들 */
+  const chain = (n: number, items: (next: string) => unknown[], leaf: unknown[]) => {
+    const docs: Record<string, unknown> = {};
+    const lock: Record<string, string> = {};
+    for (let d = 0; d < n; d++) {
+      lock[id(d)] = "h" + d;
+      docs["h" + d] = { schema: 1, items: d === n - 1 ? leaf : items(id(d + 1)) };
+    }
+    return { format: 1, root: "h0", lock, docs };
+  };
+  const refs = (n: number) => (next: string) => [{ id: "a", text: ("${w:" + next + "} ").repeat(n) }];
+  const refItems = (spread: boolean) => (next: string) => Array.from({ length: 20 }, (_, i) => ({ id: "i" + i, ref: { wildcard: next }, ...(spread ? { spread } : {}) }));
+
+  test("참조 20개씩 10겹은 E_BUDGET", () => {
+    expect(code(chain(10, refs(20), [{ id: "a", text: "leaf" }]))).toBe("E_BUDGET");
+    expect(code(chain(10, refItems(false), [{ id: "a", text: "leaf" }]))).toBe("E_BUDGET");
+  });
+  test("결과에 글자를 남기지 않는 하위도 센다", () => {
+    expect(code(chain(10, refItems(true), []))).toBe("E_BUDGET");
+    expect(code(chain(3, refs(100), [{ id: "a", text: "{0*" + "z".repeat(10_000) + "|a}" }]))).toBe("E_BUDGET");
+  });
+  test("항목이 많은 하위를 여러 번 부르는 묶음: 사전 검사에서 실제로 전개하지 않는다", () => {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ id: "i" + i, text: "x" + i, w: 2 }));
+    expect(code(chain(2, refs(9000), many))).toBe("E_BUDGET");
+  });
+  test("상한까지는 변환한다", () => {
+    // 항목 하나: 항목 1 + 가중치 1글자 + 텍스트
+    const of = (n: number) => bundle([{ id: "a", text: "x".repeat(n) }]);
+    expect(text(of(IMPACT_WORK_LIMIT - 2)).text.length).toBe(IMPACT_WORK_LIMIT - 2 + "{1::}".length);
+    expect(code(of(IMPACT_WORK_LIMIT - 1))).toBe("E_BUDGET");
   });
 });

@@ -34,21 +34,39 @@ export interface ImpactWarning {
 export type ImpactResult = { ok: true; text: string; warnings: ImpactWarning[] } | { ok: false; error: ExpandError };
 
 export const IMPACT_SIZE_WARN = 100 * 1024;
+/** 변환 작업량 상한: 펼치며 읽은 항목 글자 수 + 붙인 가중치·개수·구분자 글자 수. 넘으면 E_BUDGET */
+export const IMPACT_WORK_LIMIT = 3_000_000;
 const WILDCARD_FILE = /__[\w.\-+/*\\]+?__/;
+
+class OverWork extends Error {}
 
 /**
  * 묶음 → Impact Pack 프롬프트 한 줄. 묶음은 전개할 수 있어야 한다(문법·참조·순환·깊이 오류면 그 오류를 돌려준다).
+ * 참조가 겹겹이 불어나 작업량이 IMPACT_WORK_LIMIT를 넘으면 E_BUDGET.
  * - 와일드카드: {a-b$$구분자$$w::항목|…} (개수 1~1이면 {w::항목|…}). 가중치 0은 뺀다. 펼친 참조는 대상 항목을 같은 목록에
  * - 참조: 그 자리에 같은 규칙으로 펼친다. 선택지 {3*a|b} → {3::a|1::b}
  * - 모든 보기에 가중치를 적는다: Impact는 보기 맨 앞의 숫자:: 하나만 떼므로 NAI 강조로 시작하는 보기도 안전하고,
  *   가중치 합이 1 이하이면 전부 출력하는 동작을 피하려고 가중치 0인 보기는 남기지 않는다
  */
 export function toImpactPrompt(bundle: unknown, options: { rootWildcard?: string } = {}): ImpactResult {
-  const check = expand(bundle, 0n, options.rootWildcard ? { rootWildcard: options.rootWildcard } : {});
-  // 전개 횟수 상한은 seed마다 다르다. 변환은 할 수 있으므로 그 경우만 넘어간다
+  // 사전 검사(SPEC 4.1)만 한다. 전개 횟수를 0으로 막으면 검사를 통과한 묶음은 첫 전개에서 E_BUDGET으로 멈춘다.
+  // 실제로 전개하면 큰 하위를 여러 번 부르는 묶음에서 전개만으로 오래 걸리거나 메모리가 모자란다
+  const check = expand(bundle, 0n, { limits: { maxExpansions: 0 } });
   if (!check.ok && check.error.code !== "E_BUDGET") return { ok: false, error: check.error };
+  try {
+    return convert(bundle as Parameters<typeof convert>[0], options.rootWildcard ?? null);
+  } catch (e) {
+    if (e instanceof OverWork) return { ok: false, error: { code: "E_BUDGET" } };
+    throw e;
+  }
+}
 
-  const b = bundle as { root: string; lock: Record<string, string>; docs: Record<string, unknown> };
+function convert(b: { root: string; lock: Record<string, string>; docs: Record<string, unknown> }, rootWildcard: string | null): ImpactResult {
+  let work = 0;
+  const spend = (n: number) => {
+    if ((work += n) > IMPACT_WORK_LIMIT) throw new OverWork();
+  };
+
   const docs = new Map<string, ExpandDoc>();
   const docOf = (hash: string): ExpandDoc => {
     let d = docs.get(hash);
@@ -91,6 +109,7 @@ export function toImpactPrompt(bundle: unknown, options: { rootWildcard?: string
   type Entry = { w: number; text: () => string };
   const pool = (hash: string, wildcard: string | null, out: Entry[]): Entry[] => {
     for (const it of docOf(hash).items) {
+      spend(1);
       if (it.ref !== undefined && it.spread === true) {
         pool(hashOf(it.ref.wildcard), it.ref.wildcard, out);
         continue;
@@ -98,6 +117,7 @@ export function toImpactPrompt(bundle: unknown, options: { rootWildcard?: string
       const w = it.w ?? 1;
       // 가중치 0과 주석 항목(SPEC 2.7)은 후보가 아니다
       if (w === 0 || isCommentItem(it)) continue;
+      spend(String(w).length + (it.text?.length ?? 0));
       if (it.ref !== undefined) {
         const target = it.ref.wildcard;
         out.push({ w, text: () => wildcardOf(hashOf(target), target) });
@@ -119,11 +139,12 @@ export function toImpactPrompt(bundle: unknown, options: { rootWildcard?: string
     if (min !== 1 || max !== 1) {
       if (/\||\$\$|[{}]/.test(sep)) warn("W_SEP", hash, wildcard);
       prefix = `${min}-${max}$$${sep}$$`;
+      spend(prefix.length);
     }
     return "{" + prefix + entries.map((e) => `${e.w}::` + e.text()).join("|") + "}";
   };
 
-  const text = wildcardOf(b.root, options.rootWildcard ?? null);
-  if (new TextEncoder().encode(text).length > IMPACT_SIZE_WARN) warn("W_SIZE", b.root, options.rootWildcard ?? null);
+  const text = wildcardOf(b.root, rootWildcard);
+  if (new TextEncoder().encode(text).length > IMPACT_SIZE_WARN) warn("W_SIZE", b.root, rootWildcard);
   return { ok: true, text, warnings };
 }
