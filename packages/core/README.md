@@ -11,6 +11,7 @@
 | `src/cleanup.ts` | 최종 결과 쉼표 정리와 위치 지도 | SPEC 4.4절 |
 | `src/random.ts` | mix64, FNV-1a, derive, H, SplitMix64, bounded, 비복원 추출 | SPEC 6절 |
 | `src/tagtext.ts` | 태그를 텍스트로 넣을 때의 표기(`promptTag`)와 문법 이스케이프(`escapeText`). 넣는 쪽만 쓴다(잠정) | DESIGN 11절 |
+| `src/export-nai.ts` | `toNaiPrompt`: 묶음을 NovelAI Prompt Randomizer 프롬프트로(중첩·가중치·개수를 한 겹으로 펼침) | DESIGN 11절 |
 | `src/export.ts` | `toImpactPrompt`: 묶음을 Impact Pack 와일드카드 노드용 한 줄로(뜻이 바뀌는 글자는 경고) | DESIGN 11절 |
 | `src/hash.ts` | JCS 정규화와 내용 해시. `node:crypto`를 써서 `@wakaaka/core/hash`로 따로 가져온다 | SPEC 7절 |
 

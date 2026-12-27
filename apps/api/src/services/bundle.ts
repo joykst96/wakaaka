@@ -1,6 +1,6 @@
 // 노드용 묶음과 resolve (DESIGN 7절 "묶음 형식"). lock에는 루트도 들어간다.
 
-import { expand, toImpactPrompt, type Doc } from "@wakaaka/core";
+import { expand, toImpactPrompt, toNaiPrompt, type Doc } from "@wakaaka/core";
 import { z } from "zod";
 import type { Db } from "../db/connect.ts";
 import { ApiError } from "../http.ts";
@@ -126,14 +126,14 @@ export async function lockedBundle(db: Db, id: string, lock: ReadonlyMap<string,
 }
 
 /** /api/w/{id}/export 쿼리. 형식은 enum으로만 받는다 */
-export const exportQuerySchema = z.strictObject({ format: z.enum(["impact"]) });
+export const exportQuerySchema = z.strictObject({ format: z.enum(["impact", "nai"]) });
 
-/** 최신 묶음을 Impact Pack 와일드카드 노드용 프롬프트 한 줄로 (DESIGN 11절 "Impact Pack 내보내기") */
+/** 최신 묶음을 Impact Pack 와일드카드 노드용 또는 NovelAI용 프롬프트로 (DESIGN 11절 "Impact Pack 내보내기", "NovelAI 내보내기") */
 export async function exportPrompt(db: Db, id: string, query: Record<string, string>) {
   const q = exportQuerySchema.safeParse(query);
-  if (!q.success) throw new ApiError(400, "E_QUERY", "format must be impact");
+  if (!q.success) throw new ApiError(400, "E_QUERY", "format must be impact or nai");
   const { bundle } = await latestBundle(db, id);
-  const r = toImpactPrompt(bundle, { rootWildcard: id });
+  const r = (q.data.format === "nai" ? toNaiPrompt : toImpactPrompt)(bundle, { rootWildcard: id });
   if (!r.ok) throw new ApiError(422, "E_EXPAND", "cannot convert", { expand: { code: r.error.code, wildcard: r.error.missing } });
   return { format: q.data.format, text: r.text, warnings: r.warnings };
 }

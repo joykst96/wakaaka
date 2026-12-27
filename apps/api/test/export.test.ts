@@ -1,4 +1,4 @@
-// GET /api/w/{id}/export?format=impact (DESIGN 7절, 11절 "Impact Pack 내보내기")
+// GET /api/w/{id}/export?format=impact|nai (DESIGN 7절, 11절 "Impact Pack 내보내기", "NovelAI 내보내기")
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client, doc, setupEnv, W, type TestEnv } from "./helpers.ts";
@@ -23,6 +23,18 @@ describe("Impact Pack 내보내기", () => {
     expect(r.body).toEqual({
       format: "impact",
       text: "{1::1girl, {3::red|1::blue} hair, {1:::||3::smile}}",
+      warnings: [{ code: "W_PIPE", hash: expect.stringMatching(/^[0-9A-Za-z]{12}$/), wildcard: leaf, item: "a" }],
+    });
+  });
+
+  it("NovelAI 형식: 하위를 펼친 구간과 경고", async () => {
+    const leaf = await alice.create(doc("emote", [{ id: "a", text: ":|" }, { id: "b", text: "smile", w: 3 }]));
+    const root = await alice.create(doc("root", [{ id: "r", text: `1girl, {3*red|blue} hair, ${W(leaf)}` }], { select: { count: [1, 1] } }));
+    const r = await new Client(env).get(`/api/w/${root}/export?format=nai`);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({
+      format: "nai",
+      text: "1girl, ||red|red|red|blue|| hair, smile",
       warnings: [{ code: "W_PIPE", hash: expect.stringMatching(/^[0-9A-Za-z]{12}$/), wildcard: leaf, item: "a" }],
     });
   });
