@@ -159,6 +159,11 @@ describe("작업량 상한", () => {
     const many = Array.from({ length: 5000 }, (_, i) => ({ id: "i" + i, text: "x" + i, w: 2 }));
     expect(code(chain(2, refs(9000), many))).toBe("E_BUDGET");
   });
+  test("큰 기본 와일드카드만 한 묶음은 변환한다", () => {
+    // "랜덤 여자 캐릭터"의 결과가 429만 자다(2026-12-28). 상한이 300만일 때 운영에서 내보내기가 막혔다
+    const outfits = Array.from({ length: 1000 }, (_, i) => ({ id: "i" + i, text: "x".repeat(40) }));
+    expect(text(chain(2, refs(100), outfits)).text.length).toBeGreaterThan(4_300_000);
+  });
   test("상한까지는 변환한다", () => {
     // 항목 하나: 항목 1 + 가중치 1글자 + 텍스트
     const of = (n: number) => bundle([{ id: "a", text: "x".repeat(n) }]);

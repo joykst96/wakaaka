@@ -34,8 +34,9 @@ export interface ImpactWarning {
 export type ImpactResult = { ok: true; text: string; warnings: ImpactWarning[] } | { ok: false; error: ExpandError };
 
 export const IMPACT_SIZE_WARN = 100 * 1024;
-/** 변환 작업량 상한: 펼치며 읽은 항목 글자 수 + 붙인 가중치·개수·구분자 글자 수. 넘으면 E_BUDGET */
-export const IMPACT_WORK_LIMIT = 3_000_000;
+/** 변환 작업량 상한: 펼치며 읽은 항목 글자 수 + 붙인 가중치·개수·구분자 글자 수. 넘으면 E_BUDGET.
+ * 기본 와일드카드 "랜덤 여자 캐릭터"의 결과가 429만 자라 그보다 커야 하고, 1,000만이면 힙 512MB에서 메모리가 모자라는 묶음이 있다 */
+export const IMPACT_WORK_LIMIT = 6_000_000;
 const WILDCARD_FILE = /__[\w.\-+/*\\]+?__/;
 
 class OverWork extends Error {}
