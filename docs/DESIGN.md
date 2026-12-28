@@ -326,7 +326,8 @@ seed와 입력이 그대로면 서버를 부르지 않고 앞의 결과를 다�
 - **유저 아이디(`Wakaaka.UserId`)와 작가 태그 `@`(`Wakaaka.ArtistAt`)도 ComfyUI 설정에 둔다**(2026-11-19). 유저 아이디는 하나만 받고(사용자 결정) 비밀번호는 받지 않는다. 모든 와일드카드가 공개이기 때문이다. 기본값은 빈 값이고 형식은 9절의 아이디 규칙(`[A-Za-z0-9_-]{3,32}`)이다. `Wakaaka.ArtistAt`은 기본 꺼짐이다.
 - **자동완성을 켜고 끄는 설정 둘**(2026-11-20, 사용자 결정): `Wakaaka.TagAutocomplete`(태그 자동완성)와 `Wakaaka.WildcardAutocomplete`(`${` 뒤의 와일드카드 자동완성). 둘 다 기본 켜짐이고 서로 독립이다. 다른 자동완성 확장과 함께 쓰는 일이 많아 태그 쪽을 끌 수 있게 하고, `${` 자동완성은 이 노드에만 있어서 따로 둔다. 자세한 동작은 "노드의 자동완성".
   - `Wakaaka.TagAutocompleteOtherNodes`(2026-12-04, 사용자 요청): 태그 자동완성을 다른 노드의 텍스트 칸에도 붙인다. 기본 꺼짐이고 `Wakaaka.TagAutocomplete`가 켜져 있을 때만 뜻이 있다. 와일드카드 자동완성은 다른 노드에 붙이지 않는다.
-- **배포**: GitHub와 Comfy Registry(노드 ID `wakaaka`, 게시자 `joykst96`, 2026-12-28 사용자 결정). 노드 저장소의 `pyproject.toml`이 `main`에 push되면 GitHub Actions가 그 버전을 올린다. 버전은 `wakaaka_node/__init__.py`의 `VERSION`과 같아야 한다.
+- **배포**: GitHub와 Comfy Registry(노드 ID `wakaaka`, 게시자 `joykst96`, 2026-12-28 사용자 결정). 노드 저장소의 `pyproject.toml`이 `main`에 push되면 GitHub Actions가 아래 CI를 먼저 돌리고, 모두 통과했을 때만 그 버전을 올린다. 버전은 `wakaaka_node/__init__.py`의 `VERSION`과 같아야 한다(단위 테스트가 확인한다).
+- **노드 저장소의 CI**(`ci.yml`, 2026-12-28, 사용자 요청): `main` push와 PR마다 돈다. (1) Python 단위 테스트를 지원 최저 버전 3.10과 포터블과 같은 3.13에서, (2) JS 테스트와 함께 이 저장소 `main`과 대조: 공통 테스트 세트 사본이 같은지, 자동완성 순수 함수가 웹 원본과 같은 결과를 내는지. 이 저장소의 세트나 웹 원본이 먼저 바뀌면 노드 쪽을 맞출 때까지 노드 CI와 Registry 배포가 막힌다(어긋난 채 배포하지 않게 하려는 것이다).
 - 설정의 화면 이름과 분류 이름에는 `@`, `{`, `}`를 쓰지 않는다. ComfyUI 프런트(1.57.4, 1.58.5 실측)가 설정 화면에서 이름을 i18n 메시지로 컴파일해서, 이 글자가 있으면 오류가 나고 그 항목이 화면에서 빠진다. 설명(tooltip)에는 써도 된다. `Wakaaka.ArtistAt`은 이름이 "작가 태그 앞에 @"였던 탓에 2026-11-19부터 설정 화면에 보이지 않았고, 2026-11-20에 이름을 바꿔 고쳤다.
 - 노드의 HTTP 요청은 자기 User-Agent(예: `wakaaka-comfy-node/<버전>`)를 보낸다. Python `urllib` 기본값 `Python-urllib/…`은 Cloudflare가 error 1010으로 막는다(`NOTES.md` Phase 2, 2026-11-03 실측).
 - 훅은 동기 함수이므로 네트워크 호출에 짧은 타임아웃(약 3초)을 두고 캐시를 먼저 본다. 서버에 연결할 수 없으면 캐시로 전환하고, 캐시도 없으면 노드에 "와일드카드를 찾을 수 없음: ID" 같은 분명한 오류를 낸다.
