@@ -52,6 +52,13 @@ export const ko = {
     toDark: "다크 모드로 바꾸기",
   },
 
+  /** 언어 전환 버튼. 바꿀 언어로 적는다(지금 언어를 못 읽어도 찾을 수 있게) */
+  locale: {
+    button: "EN",
+    title: "Switch to English",
+    blocked: "브라우저가 저장을 막아 언어를 바꿀 수 없습니다",
+  },
+
   toast: {
     region: "알림",
     close: "알림 닫기",
@@ -441,3 +448,6 @@ export const ko = {
     steps: koGuideSteps,
   },
 };
+
+/** 문구 파일의 모양. 다른 언어도 이 타입을 따른다 */
+export type Messages = typeof ko;

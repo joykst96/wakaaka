@@ -21,7 +21,6 @@ export interface Tabs {
 
 const Ctx = createContext<Tabs | null>(null);
 
-
 export function TabsProvider({ children }: { children: ReactNode }) {
   const route = useRoute();
   const active = keyOf(route);

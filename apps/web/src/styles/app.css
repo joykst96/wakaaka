@@ -22,6 +22,7 @@ body,
   top: 0;
   z-index: var(--wk-z-sticky);
   display: flex;
+  flex-wrap: wrap; /* 좁은 화면: 버튼이 다 안 들어가면 다음 줄로(높이는 --wk-header-height가 따라간다) */
   align-items: center;
   gap: var(--gap-md);
   padding: var(--wk-header-padding);
@@ -39,6 +40,8 @@ body,
 }
 .app-nav {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--gap-xs);
   margin-left: auto;
 }
@@ -1125,6 +1128,13 @@ textarea.editor-desc {
     z-index: var(--wk-z-sticky);
     display: block;
     background: var(--wk-scrim);
+  }
+}
+
+/* ---------------- 480px 아래: 메뉴 버튼은 기호만 ---------------- */
+@media (max-width: 480px) {
+  .app-header .drawer-label {
+    display: none;
   }
 }
 

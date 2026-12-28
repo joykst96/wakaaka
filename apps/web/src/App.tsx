@@ -6,6 +6,7 @@ import { Link, useRoute } from "./app/router.tsx";
 import { SessionProvider, useSession } from "./app/session.tsx";
 import { TabsProvider, useTabs } from "./app/tabs.tsx";
 import { GuideButton } from "./components/Guide.tsx";
+import { LocaleToggle } from "./components/LocaleToggle.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { TabBar } from "./components/TabBar.tsx";
 import { ThemeToggle } from "./components/ThemeToggle.tsx";
@@ -72,8 +73,8 @@ function Shell() {
   return (
     <div className="app">
       <header ref={headerRef} className="app-header">
-        <button type="button" className="btn btn-ghost btn-sm drawer-toggle" aria-expanded={drawer} aria-controls="sidebar" onClick={() => setDrawer(!drawer)}>
-          ☰ {M.app.menu}
+        <button type="button" className="btn btn-ghost btn-sm drawer-toggle" aria-label={M.app.menu} aria-expanded={drawer} aria-controls="sidebar" onClick={() => setDrawer(!drawer)}>
+          ☰<span className="drawer-label"> {M.app.menu}</span>
         </button>
         <Link to={{ name: "explore" }} className="app-logo">
           {M.common.appName}
@@ -99,6 +100,7 @@ function Shell() {
               </Link>
             </>
           )}
+          <LocaleToggle />
           <ThemeToggle />
         </nav>
       </header>
