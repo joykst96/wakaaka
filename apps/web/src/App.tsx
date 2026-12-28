@@ -7,6 +7,7 @@ import { SessionProvider, useSession } from "./app/session.tsx";
 import { TabsProvider, useTabs } from "./app/tabs.tsx";
 import { GuideButton } from "./components/Guide.tsx";
 import { LocaleToggle } from "./components/LocaleToggle.tsx";
+import { Logo } from "./components/Logo.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { TabBar } from "./components/TabBar.tsx";
 import { ThemeToggle } from "./components/ThemeToggle.tsx";
@@ -77,7 +78,7 @@ function Shell() {
           ☰<span className="drawer-label"> {M.app.menu}</span>
         </button>
         <Link to={{ name: "explore" }} className="app-logo">
-          {M.common.appName}
+          <Logo />
         </Link>
         <nav className="app-nav" aria-label={M.app.accountNav}>
           <GuideButton />

@@ -29,14 +29,19 @@ body,
   border-bottom: var(--wk-border-width) solid var(--wk-header-border);
   background: var(--wk-header-bg);
 }
-.app-header .btn,
-.app-logo {
+.app-header .btn {
   white-space: nowrap;
 }
 .app-logo {
-  font: var(--font-heading);
+  display: flex;
+  flex: none;
   color: var(--color-fg);
-  text-decoration: none;
+}
+.app-logo svg {
+  height: var(--wk-logo-height);
+}
+.app-logo-back {
+  fill: var(--color-accent-solid);
 }
 .app-nav {
   display: flex;
@@ -1128,6 +1133,13 @@ textarea.editor-desc {
     z-index: var(--wk-z-sticky);
     display: block;
     background: var(--wk-scrim);
+  }
+}
+
+/* ---------------- 600px 아래: 로고는 심볼만 ---------------- */
+@media (max-width: 600px) {
+  .app-logo-word {
+    display: none;
   }
 }
 
