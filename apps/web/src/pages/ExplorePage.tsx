@@ -7,6 +7,7 @@ import { FixedBadge } from "../components/FixedBadge.tsx";
 import { TagHoverText } from "../components/TagHover.tsx";
 import { api, type Card } from "../lib/api.ts";
 import { CATEGORIES, categoryLabel } from "../lib/categories.ts";
+import { M } from "../i18n/index.ts";
 
 export function ExplorePage() {
   const [q, setQ] = useState("");
@@ -51,31 +52,31 @@ export function ExplorePage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">둘러보기</h1>
+      <h1 className="page-title">{M.common.explore}</h1>
       <div className="explore-controls">
-        <input className="input" type="search" placeholder="이름·설명 검색" aria-label="검색" value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} />
-        <div className="chip-group" role="group" aria-label="정렬">
+        <input className="input" type="search" placeholder={M.explore.searchPlaceholder} aria-label={M.common.search} value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} />
+        <div className="chip-group" role="group" aria-label={M.explore.sort}>
           <button type="button" className="chip" aria-pressed={sort === "popular"} onClick={() => setSort("popular")}>
-            인기순
+            {M.explore.popular}
           </button>
           <button type="button" className="chip" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>
-            최신순
+            {M.explore.recent}
           </button>
         </div>
-        <div className="chip-group" role="group" aria-label="고정">
+        <div className="chip-group" role="group" aria-label={M.fixed.name}>
           <button type="button" className="chip" aria-pressed={fixed === null} onClick={() => setFixed(null)}>
-            전체
+            {M.common.all}
           </button>
           <button type="button" className="chip" aria-pressed={fixed === true} onClick={() => setFixed(true)}>
             <FixedBadge decorative />
-            고정만
+            {M.fixed.only}
           </button>
           <button type="button" className="chip" aria-pressed={fixed === false} onClick={() => setFixed(false)}>
-            고정 빼고
+            {M.fixed.exclude}
           </button>
         </div>
       </div>
-      <div className="chip-group" role="group" aria-label="분류">
+      <div className="chip-group" role="group" aria-label={M.common.category}>
         {CATEGORIES.map((c) => (
           <button key={c.id} type="button" className="chip" aria-pressed={cats.includes(c.id)} onClick={() => setCats(cats.includes(c.id) ? cats.filter((x) => x !== c.id) : [...cats, c.id])}>
             {c.label}
@@ -83,12 +84,12 @@ export function ExplorePage() {
         ))}
       </div>
       {error && <p className="text-danger">{error}</p>}
-      {cards === null && !error && <p className="text-muted">불러오는 중…</p>}
-      {cards?.length === 0 && <p className="text-muted">맞는 와일드카드가 없습니다</p>}
+      {cards === null && !error && <p className="text-muted">{M.common.loading}</p>}
+      {cards?.length === 0 && <p className="text-muted">{M.explore.noMatch}</p>}
       <CardGrid cards={cards ?? []} showOrigin />
       {next !== null && (
         <button type="button" className="btn btn-secondary" onClick={() => void more()}>
-          더 보기
+          {M.explore.more}
         </button>
       )}
     </div>
@@ -105,13 +106,13 @@ export function CardGrid({ cards, showOrigin }: { cards: Card[]; showOrigin?: bo
               {c.name}
             </Link>
             {c.fixed && <FixedBadge />}
-            <span className="card-likes" title="좋아요">
+            <span className="card-likes" title={M.common.like}>
               {c.liked ? "♥" : "♡"} {c.likes}
             </span>
           </div>
           <div className="card-meta text-muted">
             <Link to={{ name: "user", username: c.owner }}>{c.owner}</Link>
-            {showOrigin && c.forkedFrom && <> · 가져옴({c.forkedFrom.owner ?? "?"})</>}
+            {showOrigin && c.forkedFrom && <> · {M.explore.importedFrom(c.forkedFrom.owner ?? "?")}</>}
           </div>
           {c.description && <p className="card-desc">{c.description}</p>}
           {c.categories.length > 0 && (
@@ -124,7 +125,7 @@ export function CardGrid({ cards, showOrigin }: { cards: Card[]; showOrigin?: bo
             </div>
           )}
           {/* 태그 정보 호버와 겹치지 않게 title(예시 출력, seed 0)은 두지 않는다 */}
-          {c.example !== null && <p className="card-example">{c.example === "" ? "(빈 결과)" : <TagHoverText text={c.example} />}</p>}
+          {c.example !== null && <p className="card-example">{c.example === "" ? M.common.emptyResult : <TagHoverText text={c.example} />}</p>}
         </li>
       ))}
     </ul>

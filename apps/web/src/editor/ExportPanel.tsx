@@ -10,6 +10,7 @@ import { loadFlag, saveFlag } from "../lib/drafts.ts";
 import type { EditItem } from "../lib/editdoc.ts";
 import type { BundleLike } from "../lib/preview.ts";
 import { itemsToExportText } from "../lib/textview.ts";
+import { formatNumber, M } from "../i18n/index.ts";
 
 type Format = "impact" | "nai" | "wakaaka";
 /** 변환 경고 한 줄. 글은 형식마다 다르다 */
@@ -20,28 +21,9 @@ interface Warning {
   item?: string;
 }
 
-const NAI_WARNING_TEXT: Record<NaiWarningCode, string> = {
-  W_PIPE: "NovelAI에는 글자 | 를 적을 수 없어 뽑기 구간 안에서는 그 태그를 뺐습니다(밖에서는 캐릭터 구분으로 읽힙니다)",
-  W_BRACKET: "글자 { } [ ] 를 NovelAI가 강조·약화로 읽습니다",
-  W_COMFY: "(tag:1.2), <lora:…> 같은 ComfyUI 표기는 NovelAI에 없습니다",
-  W_NEWLINE: "줄바꿈을 공백으로 바꿨습니다",
-  W_SEP: "구분자의 | 를 쉼표로 바꿨습니다",
-  W_ORDER: "모두 뽑는 와일드카드라 순서를 항목 순서로 고정했습니다",
-  W_COUNT: "여러 개 뽑기를 나란한 구간으로 바꿔 같은 것이 두 번 나올 수 있습니다",
-  W_SAMPLED: "조합이 너무 많아 일부 조합만 무작위로 골라 넣었습니다",
-  W_WEIGHT: "가중치 차이가 커서 비율을 어림했습니다",
-  W_SIZE: "결과가 2,000자를 넘어 NovelAI의 토큰 한도에 걸릴 수 있습니다",
-};
+const NAI_WARNING_TEXT: Record<NaiWarningCode, string> = M.export.naiWarnings;
 
-const IMPACT_WARNING_TEXT: Record<ImpactWarningCode, string> = {
-  W_PIPE: "글자 | 가 있어 Impact Pack에서 보기가 나뉩니다",
-  W_BRACE: "글자 { } 가 Impact Pack에서 \\{ \\} 로 남습니다",
-  W_DOLLARS: "$$ 가 Impact Pack 개수 문법과 겹칩니다",
-  W_WILDCARD_FILE: "__이름__ 모양을 Impact Pack이 와일드카드 파일로 읽습니다",
-  W_NEWLINE: "줄바꿈을 공백으로 바꿨습니다",
-  W_SEP: "구분자에 | $$ { } 가 있어 Impact Pack이 다르게 읽습니다",
-  W_SIZE: "결과가 100KB를 넘습니다",
-};
+const IMPACT_WARNING_TEXT: Record<ImpactWarningCode, string> = M.export.impactWarnings;
 
 export interface ExportPanelProps {
   bundle: BundleLike | null;
@@ -59,8 +41,8 @@ export function ExportPanel({ bundle, blocked, items, selfId, selfName }: Export
   const [warnings, setWarnings] = useState<Warning[]>([]);
 
   const where = (w: Warning) => {
-    const name = w.wildcard === null || w.wildcard === selfId ? selfName || "이 와일드카드" : (getMeta(w.wildcard)?.name ?? bundle?.docs[w.hash]?.name ?? w.wildcard);
-    return w.item ? `${name} · 항목 ${w.item}` : name;
+    const name = w.wildcard === null || w.wildcard === selfId ? selfName || M.common.thisWildcard : (getMeta(w.wildcard)?.name ?? bundle?.docs[w.hash]?.name ?? w.wildcard);
+    return w.item ? M.common.itemOf(name, w.item) : name;
   };
 
   const copy = async () => {
@@ -72,10 +54,10 @@ export function ExportPanel({ bundle, blocked, items, selfId, selfName }: Export
       text = itemsToExportText(items); // 주석 항목은 빼고 내보낸다(DESIGN 3절 "주석 항목")
     } else {
       if (blocked) return fail(blocked);
-      if (!bundle) return fail("아직 불러오는 중입니다");
+      if (!bundle) return fail(M.export.notReady);
       const root = selfId ? { rootWildcard: selfId } : {};
       const r = format === "nai" ? toNaiPrompt(bundle, root) : toImpactPrompt(bundle, root);
-      if (!r.ok) return fail(`변환할 수 없습니다 (${r.error.code})`);
+      if (!r.ok) return fail(M.export.failed(r.error.code));
       text = r.text;
       const texts: Record<string, string> = format === "nai" ? NAI_WARNING_TEXT : IMPACT_WARNING_TEXT;
       found = r.warnings.map((w) => ({ ...w, text: texts[w.code]! }));
@@ -83,20 +65,20 @@ export function ExportPanel({ bundle, blocked, items, selfId, selfName }: Export
     }
     try {
       await navigator.clipboard.writeText(text);
-      const done = `${{ impact: "Impact Pack 프롬프트", nai: "NovelAI 프롬프트", wakaaka: "텍스트 보기" }[format]}를 복사했습니다 (${text.length.toLocaleString("ko-KR")}자)`;
-      toast(found.length > 0 ? { kind: "warning", text: `${done}. 변환 경고 ${found.length}개는 내보내기 패널에 있습니다` } : { kind: "success", text: done });
+      const done = M.export.copied[format](formatNumber(text.length));
+      toast(found.length > 0 ? { kind: "warning", text: M.export.copiedWithWarnings(done, found.length) } : { kind: "success", text: done });
     } catch {
-      fail("클립보드에 쓸 수 없습니다(브라우저가 막음)");
+      fail(M.common.clipboardBlocked);
     }
   };
 
   return (
-    <section className="panel export" aria-label="내보내기">
-      <h2 className="panel-title">내보내기</h2>
+    <section className="panel export" aria-label={M.export.title}>
+      <h2 className="panel-title">{M.export.title}</h2>
       <div className="export-row">
         <select
           className="input input-sm"
-          aria-label="내보낼 형식"
+          aria-label={M.export.format}
           value={format}
           onChange={(e) => {
             const f = e.target.value as Format;
@@ -108,21 +90,15 @@ export function ExportPanel({ bundle, blocked, items, selfId, selfName }: Export
         >
           <option value="impact">Impact Pack</option>
           <option value="nai">NovelAI</option>
-          <option value="wakaaka">와카아카</option>
+          <option value="wakaaka">{M.common.appName}</option>
         </select>
         <button type="button" className="btn btn-sm" onClick={() => void copy()}>
-          복사
+          {M.export.copy}
         </button>
       </div>
-      <p className="text-muted export-help">
-        {format === "impact"
-          ? "Impact Pack 와일드카드 노드의 텍스트 칸에 붙여 넣습니다. 하위 와일드카드를 모두 펼친 한 줄이고, 뽑힐 확률은 같지만 seed가 같아도 결과는 다릅니다."
-          : format === "nai"
-            ? "NovelAI 프롬프트 칸에 붙여 넣습니다. NovelAI의 ||a|b|| 문법에는 중첩과 가중치가 없어서 조합을 펼치고, 가중치만큼 같은 보기를 되풀이합니다."
-            : "텍스트 보기 형식(한 줄에 항목 하나, 3* 가중치)입니다. 다른 와일드카드의 텍스트 보기에 붙여 넣을 수 있습니다. # 주석 줄은 빠집니다."}
-      </p>
+      <p className="text-muted export-help">{M.export.help[format]}</p>
       {warnings.length > 0 && (
-        <ul className="export-warnings" aria-label="변환 경고">
+        <ul className="export-warnings" aria-label={M.export.warningsLabel}>
           {warnings.map((w, i) => (
             <li key={i} className="text-warning">
               {w.text} <span className="text-muted">({where(w)})</span>

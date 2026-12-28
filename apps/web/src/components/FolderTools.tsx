@@ -15,6 +15,7 @@ import { api, ApiError, type Folder } from "../lib/api.ts";
 import { checkFolderName, dragSet, folderCount, folderErrorMessage, moveLocally, needsMove, newFolderAfter, parseDropTarget, parseMenuTarget, type MenuTarget } from "../lib/folders.ts";
 import { ContextMenu, type MenuItem } from "./ContextMenu.tsx";
 import { Dialog } from "./Dialogs.tsx";
+import { M } from "../i18n/index.ts";
 
 const MOUSE_SLOP = 5;
 const TOUCH_SLOP = 8;
@@ -130,7 +131,7 @@ export function useFolderTools(opts: FolderToolsOptions = {}) {
   const menuItems = (target: MenuTarget): MenuItem[] => {
     const items: MenuItem[] = [
       {
-        label: "새 폴더",
+        label: M.folders.newFolder,
         onSelect: () => {
           report(null);
           setDraft({ after: newFolderAfter(target, latest.current.folders) });
@@ -138,7 +139,7 @@ export function useFolderTools(opts: FolderToolsOptions = {}) {
       },
     ];
     const f = target.kind === "folder" ? latest.current.folders.find((x) => x.id === target.id) : undefined;
-    if (f) items.push({ label: "폴더 지우기", danger: true, onSelect: () => setDeleting(f) });
+    if (f) items.push({ label: M.folders.deleteTitle, danger: true, onSelect: () => setDeleting(f) });
     return items;
   };
 
@@ -164,7 +165,7 @@ export function useFolderTools(opts: FolderToolsOptions = {}) {
     p.source.classList.remove("is-pressed");
     document.body.classList.add("is-folder-dragging");
     setMenu(null);
-    setDrag({ ids: p.ids, label: p.ids.length > 1 ? `${p.ids.length}개` : name });
+    setDrag({ ids: p.ids, label: p.ids.length > 1 ? M.folders.dragCount(p.ids.length) : name });
   };
 
   const finish = () => {
@@ -194,7 +195,7 @@ export function useFolderTools(opts: FolderToolsOptions = {}) {
     } catch (e) {
       // 화면을 되돌리고 서버 값을 다시 받는다
       setFolders(prev);
-      report(`옮기지 못했습니다. ${folderErrorMessage(e)}`);
+      report(M.folders.moveFailed(folderErrorMessage(e)));
       await Promise.all([refreshFolders(), e instanceof ApiError && e.code === "E_NOT_FOUND" ? refreshMine() : undefined]).catch(() => {});
     }
   };
@@ -347,7 +348,7 @@ export function useFolderTools(opts: FolderToolsOptions = {}) {
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          label="폴더"
+          label={M.folders.menuLabel}
           items={menuItems(menu.target)}
           onClose={(restore) => {
             if (restore && menu.invoker?.isConnected) menu.invoker.focus({ preventScroll: true });
@@ -363,17 +364,16 @@ export function useFolderTools(opts: FolderToolsOptions = {}) {
           document.body,
         )}
       {deleting && (
-        <Dialog title="폴더 지우기" onClose={() => setDeleting(null)}>
+        <Dialog title={M.folders.deleteTitle} onClose={() => setDeleting(null)}>
           <p>
-            폴더 <strong>{deleting.name}</strong>을(를) 지웁니다.{" "}
-            {n > 0 ? <>안의 와일드카드 {n}개는 "폴더 없음"으로 옮겨집니다. 와일드카드는 지우지 않습니다.</> : "빈 폴더입니다."}
+            {M.folders.deleteIntro(<strong>{deleting.name}</strong>)} {n > 0 ? M.folders.deleteMoves(n) : M.folders.deleteEmpty}
           </p>
           <div className="dialog-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setDeleting(null)} disabled={busy}>
-              취소
+              {M.common.cancel}
             </button>
             <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void confirmDelete(deleting)}>
-              지우기
+              {M.folders.delete}
             </button>
           </div>
         </Dialog>
@@ -409,8 +409,8 @@ function NewFolderInput({ className, busy, onCommit, onCancel }: { className?: s
   return (
     <input
       className={"input input-sm folder-new-input" + (className ? " " + className : "")}
-      aria-label="새 폴더 이름"
-      placeholder="새 폴더 이름"
+      aria-label={M.folders.newName}
+      placeholder={M.folders.newName}
       value={name}
       maxLength={200}
       autoFocus

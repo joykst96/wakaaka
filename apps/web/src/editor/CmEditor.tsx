@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTagVersion } from "../app/tags.ts";
 import { editorContext, relint, setup, type EditorContext, type SetupOptions } from "./cm.ts";
+import { M } from "../i18n/index.ts";
 
 export interface CmEditorProps extends SetupOptions {
   value: string;
@@ -57,7 +58,7 @@ export function CmEditor(props: CmEditorProps) {
             }
             if (u.focusChanged && !u.view.hasFocus) latest.current.onBlur?.();
           }),
-          EditorView.contentAttributes.of({ "aria-label": props.label ?? "편집기" }),
+          EditorView.contentAttributes.of({ "aria-label": props.label ?? M.editor.label }),
         ],
       }),
     });

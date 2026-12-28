@@ -16,6 +16,7 @@ import { LoginPage, SettingsPage, SignupPage, UserPage } from "./pages/AccountPa
 import { ExplorePage } from "./pages/ExplorePage.tsx";
 import { FoldersPage } from "./pages/FoldersPage.tsx";
 import { WildcardPage } from "./pages/WildcardPage.tsx";
+import { M } from "./i18n/index.ts";
 
 const headerRef = heightTo("--wk-header-height");
 
@@ -65,27 +66,27 @@ function Shell() {
       page = <FoldersPage view={route.folder} />;
       break;
     default:
-      page = <p className="page-pad">페이지를 찾을 수 없습니다.</p>;
+      page = <p className="page-pad">{M.app.notFound}</p>;
   }
 
   return (
     <div className="app">
       <header ref={headerRef} className="app-header">
         <button type="button" className="btn btn-ghost btn-sm drawer-toggle" aria-expanded={drawer} aria-controls="sidebar" onClick={() => setDrawer(!drawer)}>
-          ☰ 메뉴
+          ☰ {M.app.menu}
         </button>
         <Link to={{ name: "explore" }} className="app-logo">
-          와카아카
+          {M.common.appName}
         </Link>
-        <nav className="app-nav" aria-label="계정">
+        <nav className="app-nav" aria-label={M.app.accountNav}>
           <GuideButton />
           {user === undefined ? null : user === null ? (
             <>
               <Link to={{ name: "login" }} className="btn btn-ghost btn-sm">
-                로그인
+                {M.common.login}
               </Link>
               <Link to={{ name: "signup" }} className="btn btn-sm">
-                가입
+                {M.common.signup}
               </Link>
             </>
           ) : (
@@ -94,7 +95,7 @@ function Shell() {
                 {user}
               </Link>
               <Link to={{ name: "settings" }} className="btn btn-ghost btn-sm">
-                설정
+                {M.common.settings}
               </Link>
             </>
           )}
@@ -114,15 +115,14 @@ function Shell() {
       </div>
       {/* 태그 데이터 출처 표시는 여기 한 곳(CC BY-SA 4.0, DESIGN 6절 "태그 데이터 원천", 11절 "푸터") */}
       <footer className="app-footer">
-        태그 이름은 Danbooru, 한국어 번역·설명·분류는{" "}
-        <a href={hrefOf({ name: "external", to: "tagData" })} target="_blank" rel="noopener noreferrer">
-          mengod-hf/danbooru-tags-kr
-        </a>{" "}
-        (
-        <a href={hrefOf({ name: "external", to: "ccBySa4" })} target="_blank" rel="noopener noreferrer">
-          CC BY-SA 4.0
-        </a>
-        )
+        {M.app.tagCredit(
+          <a href={hrefOf({ name: "external", to: "tagData" })} target="_blank" rel="noopener noreferrer">
+            mengod-hf/danbooru-tags-kr
+          </a>,
+          <a href={hrefOf({ name: "external", to: "ccBySa4" })} target="_blank" rel="noopener noreferrer">
+            CC BY-SA 4.0
+          </a>,
+        )}
       </footer>
     </div>
   );

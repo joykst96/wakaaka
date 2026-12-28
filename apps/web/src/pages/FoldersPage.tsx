@@ -10,6 +10,7 @@ import { useSession } from "../app/session.tsx";
 import { useFolderTools } from "../components/FolderTools.tsx";
 import { api, ApiError, type Folder } from "../lib/api.ts";
 import { checkFolderName, folderErrorMessage as messageOf, folderIndex, groupByFolder } from "../lib/folders.ts";
+import { M } from "../i18n/index.ts";
 
 export function FoldersPage({ view }: { view?: string }) {
   const { user, mine, folders, refreshFolders, refreshMine } = useSession();
@@ -47,9 +48,11 @@ export function FoldersPage({ view }: { view?: string }) {
   if (user === null) {
     return (
       <div className="page page-narrow">
-        <h1 className="page-title">폴더 정리</h1>
+        <h1 className="page-title">{M.folders.title}</h1>
         <p>
-          <Link to={{ name: "login" }}>로그인</Link>하면 내 와일드카드를 폴더로 나눌 수 있습니다. 폴더는 나만 봅니다.
+          {M.folders.needLogin((s) => (
+            <Link to={{ name: "login" }}>{s}</Link>
+          ))}
         </p>
       </div>
     );
@@ -58,9 +61,11 @@ export function FoldersPage({ view }: { view?: string }) {
   if (view !== undefined && view !== "none" && !folder && folders.length > 0) {
     return (
       <div className="page">
-        <h1 className="page-title">폴더 정리</h1>
+        <h1 className="page-title">{M.folders.title}</h1>
         <p className="text-muted">
-          폴더를 찾을 수 없습니다. <Link to={{ name: "folders" }}>전체 보기</Link>
+          {M.folders.notFound((s) => (
+            <Link to={{ name: "folders" }}>{s}</Link>
+          ))}
         </p>
       </div>
     );
@@ -126,44 +131,44 @@ export function FoldersPage({ view }: { view?: string }) {
 
   return (
     <div className="page folders-page">
-      <h1 className="page-title">폴더 정리</h1>
-      <p className="text-muted">폴더는 나만 봅니다. 둘러보기, 사용자 페이지, ComfyUI 노드에는 나오지 않습니다. 폴더를 바꿔도 새 버전이 생기지 않습니다.</p>
+      <h1 className="page-title">{M.folders.title}</h1>
+      <p className="text-muted">{M.folders.intro}</p>
       {error && (
         <p className="text-danger" role="alert">
           {error}
         </p>
       )}
       <div className="folders-layout" {...tools.containerProps}>
-        <section className="panel folders-nav" aria-label="폴더 목록">
-          <div className="chip-group folders-chips" role="group" aria-label="보기" data-folder-menu="end">
-            {viewChip(undefined, "전체", mine.length)}
-            {viewChip("none", "폴더 없음", grouped.loose.length)}
+        <section className="panel folders-nav" aria-label={M.folders.listLabel}>
+          <div className="chip-group folders-chips" role="group" aria-label={M.folders.viewLabel} data-folder-menu="end">
+            {viewChip(undefined, M.common.all, mine.length)}
+            {viewChip("none", M.folders.none, grouped.loose.length)}
             {grouped.folders.map((g) => [viewChip(g.folder.id, g.folder.name, g.items.length), draftAt === g.folder.id && draftChip])}
             {draftAt === "end" && draftChip}
           </div>
-          <p className="text-muted folders-hint">폴더를 우클릭(터치는 길게 누르기, 키보드는 Shift+F10)하면 그 다음에 새 폴더를 만들거나 지울 수 있습니다. 와일드카드를 폴더 칩으로 끌어 옮길 수 있습니다.</p>
+          <p className="text-muted folders-hint">{M.folders.hint}</p>
           <form className="folders-new" onSubmit={create}>
-            <input className="input input-sm" placeholder="새 폴더 이름" aria-label="새 폴더 이름" value={newName} maxLength={200} onChange={(e) => setNewName(e.target.value)} />
+            <input className="input input-sm" placeholder={M.folders.newName} aria-label={M.folders.newName} value={newName} maxLength={200} onChange={(e) => setNewName(e.target.value)} />
             <button className="btn btn-sm" disabled={busy}>
-              만들기
+              {M.folders.create}
             </button>
           </form>
         </section>
 
-        <section className="panel folders-main" aria-label="와일드카드">
+        <section className="panel folders-main" aria-label={M.folders.itemsLabel}>
           <div className="folders-title">
             {folder && renaming === folder.id ? (
               <RenameForm folder={folder} folders={folders} busy={busy} onCancel={() => setRenaming(null)} onSave={(name) => run(async () => (await api.renameFolder(folder.id, name), await refreshFolders(), setRenaming(null)))} onError={setError} />
             ) : (
               <>
-                <h2 className="panel-title">{view === undefined ? "전체" : view === "none" ? "폴더 없음" : (folder?.name ?? "…")}</h2>
+                <h2 className="panel-title">{view === undefined ? M.common.all : view === "none" ? M.folders.none : (folder?.name ?? "…")}</h2>
                 {folder && (
                   <span className="folders-title-actions">
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRenaming(folder.id)} disabled={busy}>
-                      이름 바꾸기
+                      {M.folders.rename}
                     </button>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => tools.askDelete(folder)} disabled={busy}>
-                      지우기
+                      {M.folders.delete}
                     </button>
                   </span>
                 )}
@@ -172,18 +177,18 @@ export function FoldersPage({ view }: { view?: string }) {
           </div>
 
           {shown.length === 0 ? (
-            <p className="text-muted">{mine.length === 0 ? "아직 와일드카드가 없습니다." : "이 폴더는 비어 있습니다. 다른 보기에서 골라 옮겨 넣으세요."}</p>
+            <p className="text-muted">{mine.length === 0 ? M.folders.noWildcards : M.folders.empty}</p>
           ) : (
             <>
               <div className="folders-bar">
                 <label className="label">
                   <input type="checkbox" checked={allChecked} onChange={(e) => setSelected(e.target.checked ? new Set(shown.map((w) => w.id)) : new Set())} />
-                  모두 고르기
+                  {M.folders.selectAll}
                 </label>
                 <span className="folders-bar-move">
-                  <span className="text-muted">{count}개를</span>
-                  <select className="input input-sm" aria-label="옮길 폴더" value={target} onChange={(e) => setTarget(e.target.value)}>
-                    <option value="">폴더 없음</option>
+                  <span className="text-muted">{M.folders.moveCount(count)}</span>
+                  <select className="input input-sm" aria-label={M.folders.moveTarget} value={target} onChange={(e) => setTarget(e.target.value)}>
+                    <option value="">{M.folders.none}</option>
                     {folders.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.name}
@@ -191,7 +196,7 @@ export function FoldersPage({ view }: { view?: string }) {
                     ))}
                   </select>
                   <button type="button" className="btn btn-sm" onClick={moveSelected} disabled={busy || count === 0}>
-                    옮기기
+                    {M.folders.move}
                   </button>
                 </span>
               </div>
@@ -202,7 +207,7 @@ export function FoldersPage({ view }: { view?: string }) {
                       <input
                         type="checkbox"
                         checked={selected.has(w.id)}
-                        aria-label={`${w.name} 고르기`}
+                        aria-label={M.folders.select(w.name)}
                         onChange={(e) => {
                           const next = new Set(selected);
                           if (e.target.checked) next.add(w.id);
@@ -214,8 +219,8 @@ export function FoldersPage({ view }: { view?: string }) {
                     <Link to={{ name: "wildcard", id: w.id }} className="folders-name">
                       {w.name}
                     </Link>
-                    {w.forkedFrom && <span className="sidebar-origin">· {w.forkedFrom.owner ?? "가져옴"}</span>}
-                    {view === undefined && <span className="folders-where text-muted">{index.get(w.id)?.name ?? "폴더 없음"}</span>}
+                    {w.forkedFrom && <span className="sidebar-origin">· {w.forkedFrom.owner ?? M.common.imported}</span>}
+                    {view === undefined && <span className="folders-where text-muted">{index.get(w.id)?.name ?? M.folders.none}</span>}
                   </li>
                 ))}
               </ul>
@@ -256,7 +261,7 @@ function RenameForm({
     <form className="folders-rename" onSubmit={submit}>
       <input
         className="input input-sm"
-        aria-label="폴더 이름"
+        aria-label={M.folders.name}
         value={name}
         maxLength={200}
         autoFocus
@@ -264,10 +269,10 @@ function RenameForm({
         onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), onCancel())}
       />
       <button className="btn btn-sm" disabled={busy}>
-        저장
+        {M.common.save}
       </button>
       <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel} disabled={busy}>
-        취소
+        {M.common.cancel}
       </button>
     </form>
   );

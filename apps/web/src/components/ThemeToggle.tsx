@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { effectiveTheme, loadTheme, nextTheme, saveTheme, type Theme } from "../lib/theme.ts";
+import { M } from "../i18n/index.ts";
 
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
 const osLight = () => globalThis.matchMedia?.(LIGHT_QUERY).matches ?? false;
@@ -27,7 +28,7 @@ export function ThemeToggle() {
     setSaved(t);
   };
 
-  const label = theme === "dark" ? "라이트 모드로 바꾸기" : "다크 모드로 바꾸기";
+  const label = theme === "dark" ? M.theme.toLight : M.theme.toDark;
   return (
     <button type="button" className="btn btn-ghost btn-sm theme-toggle" onClick={toggle} title={label} aria-label={label}>
       {theme === "dark" ? <SunIcon /> : <MoonIcon />}

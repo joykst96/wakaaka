@@ -9,19 +9,15 @@ import { TagHover } from "../components/TagHover.tsx";
 import { depthClass } from "./cm.ts";
 import { diagnose, tokenize, type ForeignKind, type LintContext } from "./syntax.ts";
 import { tagNameOf, tagPieces } from "./tags.ts";
+import { M } from "../i18n/index.ts";
 
 /** 바깥 표기에 마우스를 올리면 보이는 설명 */
-const FOREIGN_TITLE: Record<ForeignKind, string> = {
-  comfy: "ComfyUI 강조 (와카아카는 그대로 넘김)",
-  lora: "LoRA 등 (와카아카는 그대로 넘김)",
-  nai: "NAI 숫자 강조 (와카아카는 그대로 넘김)",
-  break: "BREAK (와카아카는 그대로 넘김)",
-};
+const FOREIGN_TITLE: Record<ForeignKind, string> = M.editor.foreign;
 
 export function chipLabel(id: string): { name: string; origin: string | null; missing: boolean } {
   const m = getMeta(id);
   if (m === undefined) return { name: "…", origin: null, missing: false };
-  if (m === null) return { name: "없는 와일드카드", origin: null, missing: true };
+  if (m === null) return { name: M.common.missingWildcard, origin: null, missing: true };
   return { name: m.name, origin: m.forkedFrom?.owner ?? null, missing: false };
 }
 
@@ -62,12 +58,9 @@ function Peek({ id }: { id: string }) {
   return (
     <span className="peek" role="tooltip">
       <span className="peek-title">{m.name}</span>
-      <span className="peek-sub">
-        {m.owner}
-        {m.forkedFrom?.owner ? ` · 원작자 ${m.forkedFrom.owner}` : ""} · v{m.version}
-      </span>
+      <span className="peek-sub">{M.editor.peekSub(m.owner, m.forkedFrom?.owner, m.version)}</span>
       {m.description && <span className="peek-desc">{m.description}</span>}
-      <span className="peek-examples">{examples === null ? "예시 불러오는 중…" : examples.length === 0 ? "예시 없음" : examples.map((x, i) => <span key={i}>· {x}</span>)}</span>
+      <span className="peek-examples">{examples === null ? M.editor.examplesLoading : examples.length === 0 ? M.editor.examplesNone : examples.map((x, i) => <span key={i}>· {x}</span>)}</span>
     </span>
   );
 }
@@ -78,7 +71,7 @@ function Peek({ id }: { id: string }) {
  */
 export function StaticText({ text, lint, placeholder, tagDelay = 0 }: { text: string; lint?: LintContext; placeholder?: string; tagDelay?: number }) {
   useTagVersion(); // 표기 lint용 태그 조회가 도착하면 다시 그린다
-  if (text === "") return <span className="static-empty">{placeholder ?? "(빈 항목)"}</span>;
+  if (text === "") return <span className="static-empty">{placeholder ?? M.items.emptyItem}</span>;
   const diags = lint ? diagnose(text, lint) : [];
   const toks = tokenize(text);
   const pieces = tagPieces(text);
@@ -123,10 +116,10 @@ export function StaticText({ text, lint, placeholder, tagDelay = 0 }: { text: st
     if (t.type === "wref") out.push(<RefChip key={out.length} id={t.id} />);
     else if (t.type === "nameref") out.push(<span key={out.length} className={"syn-nameref" + (d ? ` lint-${d.severity}` : "")} title={d?.message}>{s}</span>);
     else if (t.type === "escape") out.push(<span key={out.length} className="syn-escape">{s}</span>);
-    else if (t.type === "comment") out.push(<span key={out.length} className="syn-comment" title="주석: 결과에 나오지 않는다">{s}</span>);
+    else if (t.type === "comment") out.push(<span key={out.length} className="syn-comment" title={M.editor.commentTitle}>{s}</span>);
     else if (t.type === "foreign") out.push(<span key={out.length} className="syn-foreign" title={FOREIGN_TITLE[t.kind]}>{s}</span>);
     else if (t.type === "badref") out.push(<span key={out.length} className="lint-error" title={d?.message}>{s}</span>);
-    else if (t.type === "weight") out.push(<span key={out.length} className={"syn-weight" + (d ? ` lint-${d.severity}` : "")} title={d?.message ?? "보기 가중치"}>{s}</span>);
+    else if (t.type === "weight") out.push(<span key={out.length} className={"syn-weight" + (d ? ` lint-${d.severity}` : "")} title={d?.message ?? M.editor.altWeightTitle}>{s}</span>);
     else out.push(<span key={out.length} className={`syn-choice syn-${depthClass(t.depth)}` + (d ? ` lint-${d.severity}` : "")} title={d?.message}>{s}</span>);
     at = t.to;
   }

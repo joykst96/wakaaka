@@ -2,6 +2,7 @@
 // 색칠용 토큰은 SPEC 2.2 읽는 순서를 그대로 따라 훑는다. 오류는 core parse가 기준이다(파서 위치, UTF-16).
 
 import { classifyRefBody, isComment, parse, type Node } from "@wakaaka/core";
+import { M } from "../i18n/index.ts";
 
 /** 바깥 프롬프트 표기: 와카아카 문법이 아니라 그대로 ComfyUI·NAI로 넘어가는 것. 색만 달리하고 뜻은 바꾸지 않는다 */
 export type ForeignKind = "comfy" | "lora" | "nai" | "break";
@@ -144,17 +145,7 @@ export interface LintContext {
   extra?(text: string): Diagnostic[];
 }
 
-const SYNTAX_MESSAGES: Record<string, string> = {
-  E_UNCLOSED_CHOICE: "닫히지 않은 {",
-  E_UNMATCHED_CLOSE: "짝이 없는 }",
-  E_UNCLOSED_REF: "닫히지 않은 ${",
-  E_REF_EMPTY: "빈 참조",
-  E_REF_INVALID: "참조에 쓸 수 없는 글자",
-  E_REF_RESERVED: "예약된 문법(매개변수·변수·h:)",
-  E_REF_NAME: "이름 참조",
-  E_NESTING: "선택지가 64겹을 넘음",
-  E_CHOICE_WEIGHT: "보기 가중치는 0~1,000,000 정수(예: 3*)이고, 모든 보기가 0이면 안 됨",
-};
+const SYNTAX_MESSAGES: Record<string, string> = M.editor.syntax;
 
 export const syntaxMessage = (code: string) => SYNTAX_MESSAGES[code] ?? code;
 
@@ -178,10 +169,10 @@ export function choiceHints(text: string, nodes: readonly Node[]): Diagnostic[] 
         const raw = text.slice(from, to);
         const impact = IMPACT_WEIGHT.exec(raw);
         if (impact && !raw.slice(impact[0].length).includes("::")) {
-          out.push({ from, to: from + impact[0].length, severity: "info", message: `와카아카 보기 가중치는 ${impact[0].replace("::", "*")}처럼 씁니다(Impact Pack의 ::는 글자로 남습니다)` });
+          out.push({ from, to: from + impact[0].length, severity: "info", message: M.editor.impactWeight(impact[0].replace("::", "*")) });
         }
         const spaced = SPACED_WEIGHT.exec(raw);
-        if (spaced) out.push({ from, to: from + spaced[0].length, severity: "info", message: "가중치로 쓰려면 { 나 | 바로 뒤에 공백 없이 붙여 씁니다" });
+        if (spaced) out.push({ from, to: from + spaced[0].length, severity: "info", message: M.editor.spacedWeight });
         walk(alt);
       });
     }
@@ -203,9 +194,9 @@ export function diagnose(text: string, ctx: LintContext): Diagnostic[] {
   const out: Diagnostic[] = choiceHints(text, p.nodes);
   for (const t of tokenize(text)) {
     if (t.type === "wref" && !ctx.mineIds.has(t.id)) {
-      out.push({ from: t.from, to: t.to, severity: "error", message: "내 와일드카드가 아니거나 지워진 참조입니다" });
+      out.push({ from: t.from, to: t.to, severity: "error", message: M.editor.refNotMine });
     } else if (t.type === "nameref" && !ctx.mineNames?.has(t.name.toLowerCase())) {
-      out.push({ from: t.from, to: t.to, severity: "info", message: `내 와일드카드에 "${t.name}"이 없습니다. 저장할 때 고릅니다` });
+      out.push({ from: t.from, to: t.to, severity: "info", message: M.editor.nameNotMine(t.name) });
     }
   }
   if (ctx.extra) out.push(...ctx.extra(text));

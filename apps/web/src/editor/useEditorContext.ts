@@ -11,6 +11,7 @@ import { mineByName } from "../lib/names.ts";
 import type { EditorContext, RefOption } from "./cm.ts";
 import { chipLabel } from "./StaticText.tsx";
 import { tagLint } from "./tags.ts";
+import { M } from "../i18n/index.ts";
 
 const EXPLORE_TTL = 30_000;
 const exploreCache = new Map<string, { at: number; p: Promise<Card[]> }>();
@@ -55,7 +56,7 @@ export function useEditorContext(o: EditorContextOptions): EditorContext {
         if (!m) return null;
         return {
           title: m.name,
-          sub: `${m.owner}${m.forkedFrom?.owner ? ` · 원작자 ${m.forkedFrom.owner}` : ""} · v${m.version}`,
+          sub: M.editor.peekSub(m.owner, m.forkedFrom?.owner, m.version),
           description: m.description,
           examples: examplesOf(id, m.version),
         };

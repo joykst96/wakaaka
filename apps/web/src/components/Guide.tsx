@@ -6,6 +6,7 @@ import { exampleOutputs, GUIDE, type GuideExample } from "../lib/guide.ts";
 import { linePrefixLength } from "../lib/textview.ts";
 import { StaticText } from "../editor/StaticText.tsx";
 import { Dialog } from "./Dialogs.tsx";
+import { M } from "../i18n/index.ts";
 
 /** 백틱으로 감싼 부분만 code로 */
 function inline(text: string): ReactNode[] {
@@ -33,19 +34,17 @@ function Example({ ex }: { ex: GuideExample }) {
           {Object.entries(ex.refs).map(([name, items]) => (
             <span key={name}>
               <code>{name}</code> = {items.split("\n").join(" / ")}
-              {ex.spread?.includes(name) ? " (펼침)" : ""}
+              {ex.spread?.includes(name) ? " " + M.guide.spread : ""}
             </span>
           ))}
         </p>
       )}
       {ex.count && (
-        <p className="guide-refs">
-          개수 {ex.count[0]}~{ex.count[1]}
-        </p>
+        <p className="guide-refs">{M.guide.count(ex.count[0], ex.count[1])}</p>
       )}
       {ex.caption && <p className="text-muted">{inline(ex.caption)}</p>}
-      <div className="guide-outputs" aria-label="결과 예">
-        <span className="guide-outputs-label">결과 예 (seed 0부터)</span>
+      <div className="guide-outputs" aria-label={M.guide.outputsLabel}>
+        <span className="guide-outputs-label">{M.guide.outputsTitle}</span>
         <ul>
           {outputs.map((o, i) => (
             <li key={i}>{o}</li>
@@ -60,8 +59,8 @@ export function GuideDialog({ onClose }: { onClose(): void }) {
   const [i, setI] = useState(0);
   const step = GUIDE[i]!;
   return (
-    <Dialog title="문법 가이드" onClose={onClose} className="guide-dialog">
-      <ol className="guide-steps" aria-label="단계">
+    <Dialog title={M.guide.title} onClose={onClose} className="guide-dialog">
+      <ol className="guide-steps" aria-label={M.guide.stepsLabel}>
         {GUIDE.map((s, k) => (
           <li key={k}>
             <button type="button" className="chip" aria-pressed={k === i} aria-current={k === i ? "step" : undefined} onClick={() => setI(k)}>
@@ -83,15 +82,15 @@ export function GuideDialog({ onClose }: { onClose(): void }) {
       </section>
       <div className="dialog-actions">
         <button type="button" className="btn btn-secondary" onClick={() => setI(i - 1)} disabled={i === 0}>
-          이전
+          {M.guide.prev}
         </button>
         {i < GUIDE.length - 1 ? (
           <button type="button" className="btn" onClick={() => setI(i + 1)}>
-            다음 ({i + 2}/{GUIDE.length})
+            {M.guide.next(i + 2, GUIDE.length)}
           </button>
         ) : (
           <button type="button" className="btn" onClick={onClose}>
-            닫기
+            {M.common.close}
           </button>
         )}
       </div>
@@ -104,8 +103,8 @@ export function GuideButton({ className = "btn btn-ghost btn-sm" }: { className?
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)} title="문법 가이드" aria-label="문법 가이드">
-        ?<span className="guide-label"> 문법 가이드</span>
+      <button type="button" className={className} onClick={() => setOpen(true)} title={M.guide.title} aria-label={M.guide.title}>
+        ?<span className="guide-label"> {M.guide.title}</span>
       </button>
       {open && <GuideDialog onClose={() => setOpen(false)} />}
     </>

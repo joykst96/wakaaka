@@ -3,6 +3,7 @@
 
 import { escapeText, promptTag } from "@wakaaka/core";
 import { openRefBefore, tokenize, type Diagnostic, type Token } from "./syntax.ts";
+import { M } from "../i18n/index.ts";
 
 export const TAG_QUERY_MAX = 64;
 
@@ -114,7 +115,7 @@ export function tagInfoLines(t: { name: string; category: number; postCount: num
     title: t.name,
     sub: `${TAG_CATEGORY_NAMES[t.category] ?? t.category} · ${t.postCount.toLocaleString("en-US")}`,
     body: HANGUL.test(t.body) ? t.body : null,
-    keywords: t.keywords.length > 0 ? "키워드: " + t.keywords.join(", ") : null,
+    keywords: t.keywords.length > 0 ? M.editor.tagKeywords(t.keywords.join(", ")) : null,
   };
 }
 
@@ -162,10 +163,10 @@ export function tagLint(text: string, tags: TagLookup): Array<Diagnostic & { fix
     const expected = tagInsertText(name, p.inChoice, p.from === 0);
     if (expected === p.text) continue;
     const reasons: string[] = [];
-    if (/_/.test(p.text) && !/_/.test(expected)) reasons.push("밑줄 표기입니다");
-    if (UNESCAPED_PAREN.test(p.text)) reasons.push("괄호가 ComfyUI 가중치로 읽힙니다");
+    if (/_/.test(p.text) && !/_/.test(expected)) reasons.push(M.editor.tagUnderscore);
+    if (UNESCAPED_PAREN.test(p.text)) reasons.push(M.editor.tagParens);
     if (reasons.length === 0) continue; // 대소문자만 다른 것 등은 안내하지 않는다
-    out.push({ from: p.from, to: p.to, severity: "info", message: `${reasons.join(". ")}. 고치면: ${expected}`, fix: { from: p.from, to: p.to, insert: expected } });
+    out.push({ from: p.from, to: p.to, severity: "info", message: M.editor.tagFix(reasons, expected), fix: { from: p.from, to: p.to, insert: expected } });
   }
   if (asked.length > 0) tags.request(asked);
   return out;

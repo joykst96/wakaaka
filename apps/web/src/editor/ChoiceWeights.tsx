@@ -6,6 +6,7 @@ import { choicePercents, listChoices, parseWeightInput, setChoiceWeights } from 
 import { depthClass } from "./cm.ts";
 import { StaticText } from "./StaticText.tsx";
 import { TAG_HOVER_DELAY_EDITOR } from "./tags.ts";
+import { M } from "../i18n/index.ts";
 
 export function ChoiceWeights({ text, onChange, onClose }: { text: string; onChange(text: string): void; onClose(): void }) {
   const choices = listChoices(text);
@@ -15,10 +16,10 @@ export function ChoiceWeights({ text, onChange, onClose }: { text: string; onCha
 
   if (choices.length === 0) {
     return (
-      <div className="choice-weights" role="group" aria-label="선택지 가중치">
-        <p className="text-muted">이 항목에는 고칠 수 있는 선택지가 없습니다(문법 오류가 있으면 먼저 고쳐 주세요).</p>
+      <div className="choice-weights" role="group" aria-label={M.choices.label}>
+        <p className="text-muted">{M.choices.none}</p>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
-          닫기
+          {M.common.close}
         </button>
       </div>
     );
@@ -28,23 +29,22 @@ export function ChoiceWeights({ text, onChange, onClose }: { text: string; onCha
     const key = `${ci}:${ai}`;
     setDrafts((d) => ({ ...d, [key]: value }));
     const v = parseWeightInput(value);
-    if (v === null) return setWarn("가중치는 0~1,000,000 정수입니다(비우면 1)");
+    if (v === null) return setWarn(M.choices.weightRule);
     const c = choices[ci]!;
     const ws = c.alts.map((a, i) => (i === ai ? v : a.weight));
-    if (choicePercents(ws) === null) return setWarn("모든 보기를 0으로 하면 저장할 수 없습니다");
+    if (choicePercents(ws) === null) return setWarn(M.choices.allZero);
     setWarn(null);
     onChange(setChoiceWeights(text, c, ws));
   };
 
   return (
-    <div className="choice-weights" role="group" aria-label="선택지 가중치">
+    <div className="choice-weights" role="group" aria-label={M.choices.label}>
       {choices.map((c) => {
         const pct = choicePercents(c.alts.map((a) => a.weight));
         return (
           <div key={c.index} className="choice-weights-choice">
             <span className={`choice-weights-title syn-${depthClass(c.depth)}`}>
-              선택지 {c.index + 1}
-              {c.depth > 1 ? ` (${c.depth}겹)` : ""}
+              {M.choices.choice(c.index + 1, c.depth)}
             </span>
             <table className="choice-weights-table">
               <tbody>
@@ -53,14 +53,14 @@ export function ChoiceWeights({ text, onChange, onClose }: { text: string; onCha
                   return (
                     <tr key={ai}>
                       <td className="choice-weights-alt">
-                        <StaticText text={a.raw} placeholder="(빈 보기)" tagDelay={TAG_HOVER_DELAY_EDITOR} />
+                        <StaticText text={a.raw} placeholder={M.choices.emptyAlt} tagDelay={TAG_HOVER_DELAY_EDITOR} />
                       </td>
                       <td>
                         <input
                           className="input input-sm choice-weights-input"
                           inputMode="numeric"
                           placeholder="1"
-                          aria-label={`선택지 ${c.index + 1} 보기 ${ai + 1} 가중치`}
+                          aria-label={M.choices.altWeight(c.index + 1, ai + 1)}
                           value={drafts[key] ?? (a.weight === undefined ? "" : String(a.weight))}
                           onChange={(e) => apply(c.index, ai, e.target.value)}
                           onBlur={() => setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key)))}
@@ -78,10 +78,10 @@ export function ChoiceWeights({ text, onChange, onClose }: { text: string; onCha
       {warn && <p className="text-warning">{warn}</p>}
       <div className="choice-weights-actions">
         <span className="text-muted">
-          비우면 1. 텍스트에는 <code>3*보기</code>로 들어갑니다.
+          {M.choices.help((s) => <code>{s}</code>)}
         </span>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
-          닫기
+          {M.common.close}
         </button>
       </div>
     </div>

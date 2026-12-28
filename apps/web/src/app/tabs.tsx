@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { closeTab, keyOf, loadTabs, moveTab, openTab, replaceTab, routeOf, saveTabs, type TabKey } from "../lib/tabs.ts";
 import { navigate, useLeaveWarning, useRoute } from "./router.tsx";
+import { M } from "../i18n/index.ts";
 
 export interface Tabs {
   keys: TabKey[];
@@ -20,7 +21,6 @@ export interface Tabs {
 
 const Ctx = createContext<Tabs | null>(null);
 
-const CLOSE_MESSAGE = "저장하지 않은 변경이 있습니다. 내용은 이 브라우저에 임시 보관되어 다시 열면 복구할 수 있습니다. 탭을 닫을까요?";
 
 export function TabsProvider({ children }: { children: ReactNode }) {
   const route = useRoute();
@@ -50,7 +50,7 @@ export function TabsProvider({ children }: { children: ReactNode }) {
 
   const close = useCallback(
     (key: TabKey, opts: { force?: boolean; navigate?: boolean } = {}) => {
-      if (!opts.force && dirty.has(key) && !window.confirm(CLOSE_MESSAGE)) return false;
+      if (!opts.force && dirty.has(key) && !window.confirm(M.tabs.confirmClose)) return false;
       const r = closeTab(keys, key, active);
       setKeys(r.keys);
       setMounted((m) => new Set([...m].filter((k) => k !== key)));

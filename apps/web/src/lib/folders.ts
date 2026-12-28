@@ -2,6 +2,7 @@
 
 import { ApiError, type Folder } from "./api.ts";
 import type { KeyValueStore } from "./drafts.ts";
+import { M } from "../i18n/index.ts";
 
 const COLLAPSED_KEY = "wakaaka:folders-collapsed";
 
@@ -71,11 +72,11 @@ export function folderIndex(folders: readonly Folder[]): Map<string, Folder> {
  */
 export function checkFolderName(input: string, folders: readonly Folder[], except?: string): { name: string } | { error: string } {
   const name = input.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, "");
-  if (name === "") return { error: "이름을 적어 주세요." };
-  if (/[\u0000-\u001f\u007f]/.test(name) || !name.isWellFormed()) return { error: "이름에 쓸 수 없는 글자가 있습니다." };
-  if ([...name].length > FOLDER_NAME_MAX) return { error: `이름은 ${FOLDER_NAME_MAX}자까지입니다.` };
+  if (name === "") return { error: M.folders.errors.nameEmpty };
+  if (/[\u0000-\u001f\u007f]/.test(name) || !name.isWellFormed()) return { error: M.folders.errors.nameChars };
+  if ([...name].length > FOLDER_NAME_MAX) return { error: M.folders.errors.nameLength(FOLDER_NAME_MAX) };
   const key = name.toLowerCase();
-  if (folders.some((f) => f.id !== except && f.name.toLowerCase() === key)) return { error: "같은 이름의 폴더가 있습니다." };
+  if (folders.some((f) => f.id !== except && f.name.toLowerCase() === key)) return { error: M.folders.errors.nameTaken };
   return { name };
 }
 
@@ -138,15 +139,15 @@ export function folderErrorMessage(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e);
   switch (e.code) {
     case "E_FOLDER_NAME_TAKEN":
-      return "같은 이름의 폴더가 있습니다.";
+      return M.folders.errors.nameTaken;
     case "E_FOLDER_LIMIT":
-      return "폴더는 100개까지 만들 수 있습니다.";
+      return M.folders.errors.limit;
     case "E_FOLDER_NAME":
-      return "폴더 이름은 앞뒤 공백 없이 1~64자이고 줄바꿈 같은 제어문자는 쓸 수 없습니다.";
+      return M.folders.errors.nameRule;
     case "E_FOLDER_NOT_FOUND":
-      return "폴더가 없습니다. 다른 곳에서 지웠을 수 있습니다.";
+      return M.folders.errors.gone;
     case "E_NOT_FOUND":
-      return "지운 와일드카드가 섞여 있습니다. 목록을 새로 받았으니 다시 골라 주세요.";
+      return M.folders.errors.wildcardGone;
     default:
       return e.message;
   }

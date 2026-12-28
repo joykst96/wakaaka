@@ -13,6 +13,7 @@ import { linePrefixLength } from "../lib/textview.ts";
 import { diagnose, openRefBefore, tokenize, type LintContext } from "./syntax.ts";
 import { formatPostCount, TAG_HOVER_DELAY_EDITOR, tagDisplayName, tagFragmentBefore, tagInfoLines, tagInsertText, tagPieceAt } from "./tags.ts";
 import { wakaakaTheme } from "./theme.ts";
+import { M } from "../i18n/index.ts";
 
 export interface ChipInfo {
   name: string;
@@ -183,13 +184,13 @@ const lintExtension = linter(
           severity: d.severity,
           message: d.message,
           ...(fix && {
-            actions: [{ name: "고치기", apply: (v: EditorView) => v.dispatch({ changes: { from: base + fix.from, to: base + fix.to, insert: fix.insert } }) }],
+            actions: [{ name: M.editor.fix, apply: (v: EditorView) => v.dispatch({ changes: { from: base + fix.from, to: base + fix.to, insert: fix.insert } }) }],
           }),
         });
       }
       const old = view.state.facet(lineWeightPrefix) ? OLD_LINE_WEIGHT.exec(line.text) : null;
       if (old && !line.text.slice(old[0].length).includes("::")) {
-        out.push({ from: line.from, to: line.from + old[0].length, severity: "info", message: "텍스트 보기 가중치는 이제 `3* `입니다. `3::`는 글자로 남습니다" });
+        out.push({ from: line.from, to: line.from + old[0].length, severity: "info", message: M.editor.oldLineWeight });
       }
     }
     return out;
@@ -240,15 +241,15 @@ export function peekDom(info: PeekInfo): HTMLElement {
   }
   const ex = document.createElement("div");
   ex.className = "wk-peek-example";
-  ex.textContent = "예시 불러오는 중…";
+  ex.textContent = M.editor.examplesLoading;
   dom.append(ex);
-  void info.examples.then((xs) => (ex.textContent = xs.length > 0 ? xs.map((x) => "· " + x).join("\n") : "예시 없음"));
+  void info.examples.then((xs) => (ex.textContent = xs.length > 0 ? xs.map((x) => "· " + x).join("\n") : M.editor.examplesNone));
   return dom;
 }
 
 // ---------------------------------------------------------------- 자동완성
 
-const SECTION = { mine: { name: "내 와일드카드", rank: 0 }, favorite: { name: "즐겨찾기", rank: 1 }, explore: { name: "둘러보기", rank: 2 } };
+const SECTION = { mine: { name: M.common.myWildcards, rank: 0 }, favorite: { name: M.common.favorites, rank: 1 }, explore: { name: M.common.explore, rank: 2 } };
 
 const refCompletion: CompletionSource = async (cc: CompletionContext): Promise<CompletionResult | null> => {
   const ctx = cc.state.facet(editorContext);
@@ -268,7 +269,7 @@ const refCompletion: CompletionSource = async (cc: CompletionContext): Promise<C
         fixed: o.fixed,
         label: "${" + o.name + "}",
         displayLabel: o.name,
-        detail: o.owner ? `${o.owner} · 가져오기` : undefined,
+        detail: o.owner ? `${o.owner} · ${M.common.import}` : undefined,
         section: SECTION[o.section],
         apply: (view, _c, f, t) => {
           if (o.owner === null) view.dispatch({ changes: { from: f, to: t, insert: "${w:" + o.id + "}" }, selection: { anchor: f + 17 } });
@@ -301,7 +302,7 @@ const fixedBadgeOption = {
     el.textContent = "F";
     el.title = FIXED_TITLE;
     el.setAttribute("role", "img");
-    el.setAttribute("aria-label", "고정");
+    el.setAttribute("aria-label", M.fixed.name);
     return el;
   },
 };

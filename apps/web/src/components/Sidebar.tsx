@@ -12,6 +12,7 @@ import { loadFlag, saveFlag } from "../lib/drafts.ts";
 import { groupByFolder, loadCollapsed, saveCollapsed } from "../lib/folders.ts";
 import { FixedBadge } from "./FixedBadge.tsx";
 import { useFolderTools } from "./FolderTools.tsx";
+import { M } from "../i18n/index.ts";
 
 export function Sidebar({ onNavigate }: { onNavigate?(): void }) {
   const { user, mine, favorites, folders } = useSession();
@@ -46,24 +47,24 @@ export function Sidebar({ onNavigate }: { onNavigate?(): void }) {
       <Link to={{ name: "wildcard", id: w.id }} className={"sidebar-item" + (w.id === current ? " is-current" : "")}>
         <span className="sidebar-name">{w.name}</span>
         {w.fixed && <FixedBadge />}
-        {w.forkedFrom && <span className="sidebar-origin">· {w.forkedFrom.owner ?? "가져옴"}</span>}
+        {w.forkedFrom && <span className="sidebar-origin">· {w.forkedFrom.owner ?? M.common.imported}</span>}
       </Link>
     </li>
   );
 
   return (
-    <nav className="sidebar" aria-label="내 와일드카드" onClick={(e) => (e.target as HTMLElement).closest("a") && onNavigate?.()}>
+    <nav className="sidebar" aria-label={M.common.myWildcards} onClick={(e) => (e.target as HTMLElement).closest("a") && onNavigate?.()}>
       <div className="sidebar-actions">
         <Link to={{ name: "new" }} className="btn btn-sm">
-          + 새 와일드카드
+          + {M.common.newWildcard}
         </Link>
         <Link to={{ name: "explore" }} className="btn btn-secondary btn-sm">
-          둘러보기
+          {M.common.explore}
         </Link>
       </div>
       {user && (
         <>
-          <input className="input input-sm" placeholder="내 것 검색" aria-label="내 것 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input input-sm" placeholder={M.sidebar.searchMine} aria-label={M.sidebar.searchMine} value={q} onChange={(e) => setQ(e.target.value)} />
           <label className="label sidebar-filter">
             <input
               type="checkbox"
@@ -73,13 +74,13 @@ export function Sidebar({ onNavigate }: { onNavigate?(): void }) {
                 saveFlag("hide-copies", e.target.checked);
               }}
             />
-            가져온 것 숨기기
+            {M.sidebar.hideImported}
           </label>
           <div className="folder-tree" {...tools.containerProps}>
           <div className="folder-head" data-folder-menu="end">
-            <h2 className="sidebar-title">내 와일드카드 ({list.length})</h2>
-            <Link to={{ name: "folders" }} className="btn btn-ghost btn-sm" title="폴더 만들기, 옮기기, 이름 바꾸기, 지우기">
-              폴더 정리
+            <h2 className="sidebar-title">{M.common.myWildcards} ({list.length})</h2>
+            <Link to={{ name: "folders" }} className="btn btn-ghost btn-sm" title={M.sidebar.foldersHint}>
+              {M.folders.title}
             </Link>
           </div>
           {tools.error && (
@@ -117,14 +118,14 @@ export function Sidebar({ onNavigate }: { onNavigate?(): void }) {
             {grouped.loose.map(item)}
             {tools.dragging && folders.length > 0 && (
               <li className="folder-dropzone" data-drop="none" data-drop-hint="none">
-                폴더 없음으로 꺼내기
+                {M.sidebar.dropOut}
               </li>
             )}
-            {list.length === 0 && <li className="text-muted sidebar-empty">{mine.length === 0 ? "아직 없습니다" : "맞는 것이 없습니다"}</li>}
+            {list.length === 0 && <li className="text-muted sidebar-empty">{mine.length === 0 ? M.common.nothingYet : M.sidebar.noMatch}</li>}
           </ul>
           {tools.overlay}
           </div>
-          <h2 className="sidebar-title">즐겨찾기 ({favs.length})</h2>
+          <h2 className="sidebar-title">{M.common.favorites} ({favs.length})</h2>
           <ul className="sidebar-list">
             {favs.map((w) => (
               <li key={w.id}>
@@ -135,7 +136,7 @@ export function Sidebar({ onNavigate }: { onNavigate?(): void }) {
                 </Link>
               </li>
             ))}
-            {favs.length === 0 && <li className="text-muted sidebar-empty">없음</li>}
+            {favs.length === 0 && <li className="text-muted sidebar-empty">{M.common.none}</li>}
           </ul>
         </>
       )}

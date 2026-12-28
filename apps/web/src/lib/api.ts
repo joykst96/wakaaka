@@ -2,6 +2,7 @@
 
 import type { Doc } from "@wakaaka/core";
 import type { BundleLike } from "./preview.ts";
+import { M } from "../i18n/index.ts";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -25,7 +26,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   try {
     res = await fetch(path, init);
   } catch {
-    throw new ApiError(0, "E_NETWORK", "서버에 연결할 수 없습니다");
+    throw new ApiError(0, "E_NETWORK", M.api.network);
   }
   const text = await res.text();
   let parsed: unknown = undefined;
@@ -45,7 +46,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 /** Retry-After(초)가 있으면 기다릴 시간을 붙인다 */
 export function rateLimitText(retryAfter: string | null): string {
   const n = retryAfter !== null && /^[0-9]{1,6}$/.test(retryAfter) ? Number(retryAfter) : null;
-  return n === null ? "요청이 너무 잦습니다. 잠시 뒤에 다시 해 주세요." : `요청이 너무 잦습니다. ${Math.max(1, n)}초 뒤에 다시 해 주세요.`;
+  return n === null ? M.api.rateLimit : M.api.rateLimitWait(Math.max(1, n));
 }
 
 const enc = encodeURIComponent;

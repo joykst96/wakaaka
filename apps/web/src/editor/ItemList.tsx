@@ -12,6 +12,7 @@ import { CmEditor } from "./CmEditor.tsx";
 import { RefChip, StaticText } from "./StaticText.tsx";
 import type { LintContext } from "./syntax.ts";
 import { TAG_HOVER_DELAY_EDITOR } from "./tags.ts";
+import { M } from "../i18n/index.ts";
 
 export interface ItemListProps {
   items: EditItem[];
@@ -87,7 +88,7 @@ export function ItemList({ items, onChange, context, lint, readOnly, highlight, 
                   dragFrom.current = index;
                   e.dataTransfer.effectAllowed = "move";
                 }}
-                title="끌어서 옮기기 (결과에는 영향 없음)"
+                title={M.items.drag}
                 aria-hidden="true"
               >
                 ⋮⋮
@@ -99,7 +100,7 @@ export function ItemList({ items, onChange, context, lint, readOnly, highlight, 
               disabled={readOnly || (isRef && it.spread === true) || isNote}
               placeholder={isNote ? "#" : "1"}
               onChange={(w) => update(it.id, { w })}
-              title={isRef && it.spread ? "펼친 항목은 각자의 가중치를 쓴다" : isNote ? "주석 항목은 뽑히지 않아 가중치를 쓰지 않는다(맨 앞 #를 지우면 다시 쓴다)" : "가중치 (비우면 1)"}
+              title={isRef && it.spread ? M.items.weightSpread : isNote ? M.items.weightComment : M.items.weightHint}
             />
             <div className="item-text">
               {isRef ? (
@@ -107,7 +108,7 @@ export function ItemList({ items, onChange, context, lint, readOnly, highlight, 
                   <RefChip id={it.ref!} />
                   <label className="item-spread">
                     <input type="checkbox" checked={it.spread === true} disabled={readOnly} onChange={(e) => update(it.id, { spread: e.target.checked ? true : undefined, ...(e.target.checked ? { w: undefined } : {}) })} />
-                    펼치기
+                    {M.items.spread}
                   </label>
                 </span>
               ) : editing ? (
@@ -118,7 +119,7 @@ export function ItemList({ items, onChange, context, lint, readOnly, highlight, 
                   context={rowContext}
                   autoFocus={active!.at === "end" ? "end" : active!.at}
                   onBlur={() => setActive((a) => (a?.id === it.id ? null : a))}
-                  label={`항목 ${index + 1}`}
+                  label={M.items.label(index + 1)}
                   // CodeMirror 키 처리는 React 이벤트 밖에서 돈다. 바로 커밋해야 이어서 친 글자가 새 칸으로 간다(빠르게 치면 옛 칸에 들어갔다)
                   line={{
                     onEnter: (v) => {
@@ -192,14 +193,14 @@ export function ItemList({ items, onChange, context, lint, readOnly, highlight, 
                 className="btn btn-ghost btn-sm item-weights"
                 aria-expanded={weightsFor === it.id}
                 onClick={() => setWeightsFor(weightsFor === it.id ? null : it.id)}
-                title="선택지 보기 가중치"
-                aria-label="선택지 보기 가중치"
+                title={M.items.altWeights}
+                aria-label={M.items.altWeights}
               >
                 ⚖
               </button>
             )}
             {!readOnly && (
-              <button type="button" className="btn btn-ghost btn-sm item-delete" onClick={() => remove(it.id)} title="항목 삭제" aria-label="항목 삭제">
+              <button type="button" className="btn btn-ghost btn-sm item-delete" onClick={() => remove(it.id)} title={M.items.delete} aria-label={M.items.delete}>
                 ×
               </button>
             )}
@@ -215,15 +216,15 @@ export function ItemList({ items, onChange, context, lint, readOnly, highlight, 
         // 카드 전체가 버튼 하나다. 안쪽 "버튼"은 모양만(span) — 버튼 안에 버튼을 두지 않는다(사용자 선택 2026-11-09)
         <button type="button" className="item-empty" onClick={() => insertAfter(null, [""])}>
           <span className="item-empty-icon" aria-hidden="true" />
-          <span className="item-empty-title">아직 항목이 없습니다</span>
-          <span className="btn btn-sm item-empty-cta">여기를 눌러 첫 항목을 입력하세요</span>
-          <span className="item-empty-hint">한 줄에 하나씩 씁니다. 여러 줄을 한꺼번에 붙여 넣으려면 텍스트 보기를 쓰세요.</span>
+          <span className="item-empty-title">{M.items.emptyTitle}</span>
+          <span className="btn btn-sm item-empty-cta">{M.items.emptyAction}</span>
+          <span className="item-empty-hint">{M.items.emptyHint}</span>
         </button>
       )}
       {!readOnly && items.length > 0 && (
         <div className="item-add">
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => insertAfter(null, [""])}>
-            + 항목
+            + {M.items.add}
           </button>
         </div>
       )}
@@ -252,8 +253,8 @@ function WeightInput({ value, onChange, disabled, placeholder, title }: { value:
       placeholder={placeholder}
       value={shown}
       disabled={disabled}
-      title={bad ? `0~${MAX_WEIGHT} 정수` : title}
-      aria-label="가중치"
+      title={bad ? M.items.weightRange(MAX_WEIGHT) : title}
+      aria-label={M.items.weight}
       onChange={(e) => {
         const s = e.target.value.trim();
         setDraft(s);

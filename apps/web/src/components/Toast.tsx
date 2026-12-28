@@ -4,6 +4,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { dropToast, pushToast, roleOf, TOAST_MS, type Toast, type ToastInput, type ToastKind } from "../lib/toasts.ts";
+import { M } from "../i18n/index.ts";
 
 /** 종류 아이콘(눈으로만 구분, 화면 읽기에서는 숨김). 색은 app.css의 .toast-종류 */
 const ICON: Record<ToastKind, string> = { info: "i", success: "✓", warning: "!", error: "×" };
@@ -30,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <section className="toaster" aria-label="알림">
+      <section className="toaster" aria-label={M.toast.region}>
         {region("status")}
         {region("alert")}
       </section>
@@ -61,7 +62,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss(id: number): 
         {ICON[toast.kind]}
       </span>
       <span className="toast-text">{toast.text}</span>
-      <button type="button" className="btn btn-ghost btn-sm toast-close" aria-label="알림 닫기" onClick={() => onDismiss(toast.id)}>
+      <button type="button" className="btn btn-ghost btn-sm toast-close" aria-label={M.toast.close} onClick={() => onDismiss(toast.id)}>
         ×
       </button>
     </div>

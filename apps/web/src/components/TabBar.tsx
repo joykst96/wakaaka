@@ -7,6 +7,7 @@ import { Link } from "../app/router.tsx";
 import { useSession } from "../app/session.tsx";
 import { useTabs } from "../app/tabs.tsx";
 import { routeOf, type TabKey } from "../lib/tabs.ts";
+import { M } from "../i18n/index.ts";
 
 const barRef = heightTo("--wk-tab-bar-height");
 
@@ -20,9 +21,9 @@ export function TabBar() {
   const ids = keys.filter((k) => k !== "new").map((k) => k.slice(2));
   requestMeta(ids.filter((id) => !mine.some((w) => w.id === id)));
   const label = (k: TabKey) => {
-    if (k === "new") return "새 와일드카드";
+    if (k === "new") return M.common.newWildcard;
     const id = k.slice(2);
-    return mine.find((w) => w.id === id)?.name ?? getMeta(id)?.name ?? (getMeta(id) === null ? "없는 와일드카드" : "…");
+    return mine.find((w) => w.id === id)?.name ?? getMeta(id)?.name ?? (getMeta(id) === null ? M.common.missingWildcard : "…");
   };
   const owner = (k: TabKey) => {
     if (k === "new") return null;
@@ -32,7 +33,7 @@ export function TabBar() {
   };
 
   return (
-    <div ref={barRef} className="tab-bar" role="tablist" aria-label="열린 와일드카드">
+    <div ref={barRef} className="tab-bar" role="tablist" aria-label={M.tabs.label}>
       {keys.map((k, i) => {
         const o = owner(k);
         return (
@@ -61,14 +62,14 @@ export function TabBar() {
           >
             <Link to={routeOf(k)} className="tab-link" title={o ? `${label(k)} · ${o}` : label(k)}>
               {dirty.has(k) && (
-                <span className="tab-dirty" aria-label="저장 안 됨">
+                <span className="tab-dirty" aria-label={M.common.unsaved}>
                   ●
                 </span>
               )}
               <span className="tab-name">{label(k)}</span>
               {o && <span className="tab-owner">· {o}</span>}
             </Link>
-            <button type="button" className="tab-close" onClick={() => close(k)} aria-label={`${label(k)} 탭 닫기`} title="닫기 (가운데 클릭)">
+            <button type="button" className="tab-close" onClick={() => close(k)} aria-label={M.tabs.close(label(k))} title={M.tabs.closeHint}>
               ×
             </button>
           </div>

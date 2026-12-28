@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { getMeta } from "../app/cache.ts";
 import { expandPreview, parseSeed, previewSeeds, segments, type BundleLike } from "../lib/preview.ts";
 import { syntaxMessage } from "./syntax.ts";
+import { M } from "../i18n/index.ts";
 
 export interface PreviewProps {
   bundle: BundleLike | null;
@@ -17,13 +18,7 @@ export interface PreviewProps {
   onHover?(source: SourceRange | null): void;
 }
 
-const ERROR_TEXT: Record<string, string> = {
-  E_UNRESOLVED: "찾을 수 없는 참조가 있습니다",
-  E_CYCLE: "참조가 순환합니다",
-  E_DEPTH: "깊이 상한(16)을 넘습니다",
-  E_BUDGET: "전개 상한(전개 10,000번, 항목·보기 500,000개, 1,000,000자)을 넘습니다",
-  E_DOC: "문서 형식 오류",
-};
+const ERROR_TEXT: Record<string, string> = M.preview.errors;
 
 function randomSeed(): string {
   const a = crypto.getRandomValues(new Uint32Array(2));
@@ -38,25 +33,25 @@ export function Preview({ bundle, blocked, selfId, selfName, onHover }: PreviewP
   const results = useMemo(() => (bundle && seed !== null ? expandPreview(bundle, previewSeeds(seed), selfId) : []), [bundle, seed, selfId]);
 
   const sourceLabel = (s: SourceRange) => {
-    const name = s.wildcard === null || s.wildcard === selfId ? selfName || "이 와일드카드" : (getMeta(s.wildcard)?.name ?? bundleName(bundle, s.hash) ?? s.wildcard);
-    return `${name} · 항목 ${s.item}`;
+    const name = s.wildcard === null || s.wildcard === selfId ? selfName || M.common.thisWildcard : (getMeta(s.wildcard)?.name ?? bundleName(bundle, s.hash) ?? s.wildcard);
+    return M.common.itemOf(name, s.item);
   };
 
   return (
-    <section className="panel preview" aria-label="미리보기">
-      <h2 className="panel-title">미리보기</h2>
+    <section className="panel preview" aria-label={M.preview.title}>
+      <h2 className="panel-title">{M.preview.title}</h2>
       <div className="preview-seed">
         <label className="label" htmlFor="seed">
           seed
         </label>
         <input id="seed" className={"input input-sm" + (seed === null ? " is-invalid" : "")} inputMode="numeric" value={seedText} onChange={(e) => setSeedText(e.target.value.trim())} />
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSeedText(randomSeed())} title="무작위 seed">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSeedText(randomSeed())} title={M.preview.randomSeed}>
           🎲
         </button>
       </div>
-      {seed === null && <p className="text-danger">seed는 0 이상 2^64 미만의 정수입니다</p>}
+      {seed === null && <p className="text-danger">{M.preview.badSeed}</p>}
       {blocked && <p className="preview-blocked">{blocked}</p>}
-      {!blocked && !bundle && <p className="text-muted">불러오는 중…</p>}
+      {!blocked && !bundle && <p className="text-muted">{M.common.loading}</p>}
       <ol className="preview-results">
         {results.map(({ seed: s, result }, row) => (
           <li key={row} className="preview-result">
@@ -73,7 +68,7 @@ export function Preview({ bundle, blocked, selfId, selfName, onHover }: PreviewP
         ))}
       </ol>
       <p className="preview-source" aria-live="polite">
-        {hover && results[hover.row]?.result.ok ? sourceLabel((results[hover.row]!.result as { sources: SourceRange[] }).sources[hover.source]!) : "결과에 마우스를 올리면 출처를 보여 줍니다"}
+        {hover && results[hover.row]?.result.ok ? sourceLabel((results[hover.row]!.result as { sources: SourceRange[] }).sources[hover.source]!) : M.preview.hoverHint}
       </p>
     </section>
   );
@@ -88,11 +83,11 @@ function ResultText({ result, active, onHover }: { result: ExpandResult; active:
     return (
       <span className="preview-error">
         {ERROR_TEXT[result.error.code] ?? syntaxMessage(result.error.code)}
-        {result.error.item ? ` (항목 ${result.error.item})` : ""}
+        {result.error.item ? " " + M.preview.errorItem(result.error.item) : ""}
       </span>
     );
   }
-  if (result.text === "") return <span className="text-muted">(빈 결과)</span>;
+  if (result.text === "") return <span className="text-muted">{M.common.emptyResult}</span>;
   const segs = segments(result.text, result.sources);
   const act = active >= 0 ? result.sources[active] : undefined;
   return (

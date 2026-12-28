@@ -7,20 +7,21 @@ import { useSession } from "../app/session.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { api, ApiError, type Card } from "../lib/api.ts";
 import { CardGrid } from "./ExplorePage.tsx";
+import { M } from "../i18n/index.ts";
 
 function messageOf(e: unknown): string {
   if (!(e instanceof ApiError)) return String(e);
   switch (e.code) {
     case "E_LOGIN":
-      return "아이디 또는 비밀번호가 틀렸습니다.";
+      return M.account.errors.login;
     case "E_USERNAME":
-      return "아이디는 영문·숫자·_·- 3~32자입니다.";
+      return M.account.errors.username;
     case "E_USERNAME_TAKEN":
-      return "이미 쓰는 아이디입니다.";
+      return M.account.errors.usernameTaken;
     case "E_PASSWORD":
-      return "비밀번호는 8~256자입니다.";
+      return M.account.errors.password;
     case "E_PASSWORD_WRONG":
-      return "현재 비밀번호가 틀렸습니다.";
+      return M.account.errors.passwordWrong;
     default:
       return e.message;
   }
@@ -49,18 +50,18 @@ export function LoginPage() {
   };
   return (
     <div className="page page-narrow">
-      <h1 className="page-title">로그인</h1>
+      <h1 className="page-title">{M.common.login}</h1>
       <form className="panel form" onSubmit={submit}>
         <div className="form-fields">
           <div className="field">
             <label className="label" htmlFor="u">
-              아이디
+              {M.account.username}
             </label>
             <input id="u" className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
           </div>
           <div className="field">
             <label className="label" htmlFor="p">
-              비밀번호
+              {M.account.password}
             </label>
             <input id="p" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           </div>
@@ -71,10 +72,12 @@ export function LoginPage() {
           )}
         </div>
         <button className="btn btn-block" disabled={busy}>
-          로그인
+          {M.common.login}
         </button>
         <p className="text-muted">
-          계정이 없으면 <Link to={{ name: "signup" }}>가입</Link>
+          {M.account.noAccount((s) => (
+            <Link to={{ name: "signup" }}>{s}</Link>
+          ))}
         </p>
       </form>
     </div>
@@ -91,7 +94,7 @@ export function SignupPage() {
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (password !== password2) return setError("비밀번호 확인이 다릅니다.");
+    if (password !== password2) return setError(M.account.passwordMismatch);
     setBusy(true);
     setError(null);
     try {
@@ -107,33 +110,35 @@ export function SignupPage() {
   };
   return (
     <div className="page page-narrow">
-      <h1 className="page-title">가입</h1>
+      <h1 className="page-title">{M.common.signup}</h1>
       <div className="banner banner-warning" role="note">
-        <strong>아이디·비밀번호 찾기 기능이 없습니다.</strong> 이메일을 받지 않으므로, 비밀번호를 잊으면 계정과 그 와일드카드를 되찾을 방법이 없습니다. 비밀번호를 따로 적어 두세요.
+        {M.account.noRecovery((s) => (
+          <strong>{s}</strong>
+        ))}
       </div>
       <form className="panel form" onSubmit={submit}>
         <div className="form-fields">
           <div className="field">
             <label className="label" htmlFor="u">
-              아이디 <span className="text-muted">영문·숫자·_·- 3~32자, 대소문자 구분 없이 하나</span>
+              {M.account.username} <span className="text-muted">{M.account.usernameRule}</span>
             </label>
             <input id="u" className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} pattern="[A-Za-z0-9_\-]{3,32}" required />
           </div>
           <div className="field">
             <label className="label" htmlFor="p">
-              비밀번호 <span className="text-muted">8자 이상</span>
+              {M.account.password} <span className="text-muted">{M.account.passwordRule}</span>
             </label>
             <input id="p" className="input" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
           </div>
           <div className="field">
             <label className="label" htmlFor="p2">
-              비밀번호 확인
+              {M.account.passwordAgain}
             </label>
             <input id="p2" className="input" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} required />
           </div>
           <label className="label">
             <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            찾기 기능이 없다는 것을 이해했습니다. 모든 와일드카드는 공개됩니다.
+            {M.account.agree}
           </label>
           {error && (
             <p className="text-danger" role="alert">
@@ -142,7 +147,7 @@ export function SignupPage() {
           )}
         </div>
         <button className="btn btn-block" disabled={busy || !agree}>
-          가입
+          {M.common.signup}
         </button>
       </form>
     </div>
@@ -160,20 +165,22 @@ export function SettingsPage() {
   if (user === null) {
     return (
       <p className="page-pad">
-        <Link to={{ name: "login" }}>로그인</Link>하세요.
+        {M.settings.needLogin((s) => (
+          <Link to={{ name: "login" }}>{s}</Link>
+        ))}
       </p>
     );
   }
   const change = async (e: FormEvent) => {
     e.preventDefault();
-    if (next !== next2) return setMsg("새 비밀번호 확인이 다릅니다.");
+    if (next !== next2) return setMsg(M.settings.newPasswordMismatch);
     try {
       await api.changePassword(current, next);
       setCurrent("");
       setNext("");
       setNext2("");
       setMsg(null);
-      toast({ kind: "success", text: "비밀번호를 바꿨습니다. 다른 기기의 로그인은 모두 풀렸습니다." });
+      toast({ kind: "success", text: M.settings.changed });
     } catch (err) {
       setMsg(messageOf(err));
     }
@@ -186,25 +193,25 @@ export function SettingsPage() {
   };
   return (
     <div className="page page-narrow">
-      <h1 className="page-title">설정</h1>
+      <h1 className="page-title">{M.common.settings}</h1>
       <form className="panel form" onSubmit={change}>
-        <h2 className="panel-title">비밀번호 변경</h2>
+        <h2 className="panel-title">{M.settings.changePassword}</h2>
         <div className="form-fields">
           <div className="field">
             <label className="label" htmlFor="c">
-              현재 비밀번호
+              {M.settings.currentPassword}
             </label>
             <input id="c" className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
           </div>
           <div className="field">
             <label className="label" htmlFor="n">
-              새 비밀번호 <span className="text-muted">8자 이상</span>
+              {M.settings.newPassword} <span className="text-muted">{M.account.passwordRule}</span>
             </label>
             <input id="n" className="input" type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
           </div>
           <div className="field">
             <label className="label" htmlFor="n2">
-              새 비밀번호 확인
+              {M.settings.newPasswordAgain}
             </label>
             <input id="n2" className="input" type="password" autoComplete="new-password" value={next2} onChange={(e) => setNext2(e.target.value)} required />
           </div>
@@ -214,12 +221,12 @@ export function SettingsPage() {
             </p>
           )}
         </div>
-        <button className="btn">바꾸기</button>
+        <button className="btn">{M.settings.change}</button>
       </form>
       <div className="panel form">
-        <h2 className="panel-title">로그아웃</h2>
+        <h2 className="panel-title">{M.settings.logout}</h2>
         <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
-          로그아웃 ({user})
+          {M.settings.logout} ({user})
         </button>
       </div>
     </div>
@@ -240,17 +247,17 @@ export function UserPage({ username }: { username: string }) {
         primeMeta(r.wildcards);
         setData({ user: r.user.username, cards: r.wildcards });
       })
-      .catch((e) => live && setError(e instanceof ApiError && e.status === 404 ? "없는 사용자입니다" : String(e)));
+      .catch((e) => live && setError(e instanceof ApiError && e.status === 404 ? M.user.notFound : String(e)));
     return () => {
       live = false;
     };
   }, [username]);
   if (error) return <p className="page-pad text-danger">{error}</p>;
-  if (!data) return <p className="page-pad text-muted">불러오는 중…</p>;
+  if (!data) return <p className="page-pad text-muted">{M.common.loading}</p>;
   return (
     <div className="page">
-      <h1 className="page-title">{data.user}의 와일드카드</h1>
-      {data.cards.length === 0 ? <p className="text-muted">아직 없습니다</p> : <CardGrid cards={data.cards} showOrigin />}
+      <h1 className="page-title">{M.user.title(data.user)}</h1>
+      {data.cards.length === 0 ? <p className="text-muted">{M.common.nothingYet}</p> : <CardGrid cards={data.cards} showOrigin />}
     </div>
   );
 }

@@ -28,6 +28,7 @@ import { mineByName, nameKey, nameRefs, rewriteItems } from "../lib/names.ts";
 import { buildPreviewBundle, dependencyTree, directRefs, type BundleLike } from "../lib/preview.ts";
 import { canUseTextView, itemsToText, textToItems } from "../lib/textview.ts";
 import type { ToastInput } from "../lib/toasts.ts";
+import { formatDateTime, M } from "../i18n/index.ts";
 
 /** tabKey: 이 화면이 든 탭, active: 지금 보이는 탭인지(Ctrl+S 등은 보이는 탭만) */
 export function WildcardPage({ id, tabKey, active }: { id: string | null; tabKey: TabKey; active: boolean }) {
@@ -51,19 +52,19 @@ export function WildcardPage({ id, tabKey, active }: { id: string | null; tabKey
         setDetail(d);
         primeMeta([{ ...d, liked: d.viewer.liked, favorited: d.viewer.favorited }]);
       })
-      .catch((e) => live && setError(e instanceof ApiError && e.status === 404 ? "와일드카드를 찾을 수 없습니다(지워졌거나 없는 ID)" : String(e)));
+      .catch((e) => live && setError(e instanceof ApiError && e.status === 404 ? M.wildcard.notFound : String(e)));
     return () => {
       live = false;
     };
   }, [id, seq, reload]);
 
   if (id === null) {
-    if (user === undefined) return <p className="page-pad text-muted">불러오는 중…</p>;
+    if (user === undefined) return <p className="page-pad text-muted">{M.common.loading}</p>;
     if (user === null) return <NeedLogin />;
     return <Editor key="new" detail={null} tabKey={tabKey} active={active} />;
   }
   if (error) return <p className="page-pad text-danger">{error}</p>;
-  if (!detail || detail.id !== id || user === undefined) return <p className="page-pad text-muted">불러오는 중…</p>;
+  if (!detail || detail.id !== id || user === undefined) return <p className="page-pad text-muted">{M.common.loading}</p>;
   const mine = user !== null && detail.owner.toLowerCase() === user.toLowerCase();
   if (mine && detail.seq === detail.version) return <Editor key={detail.id} detail={detail} tabKey={tabKey} active={active} onPickVersion={setSeq} />;
   return <ReadOnly detail={detail} mine={mine} onPickVersion={setSeq} onReload={() => setReload((x) => x + 1)} />;
@@ -72,7 +73,9 @@ export function WildcardPage({ id, tabKey, active }: { id: string | null; tabKey
 function NeedLogin() {
   return (
     <p className="page-pad">
-      와일드카드를 만들려면 <Link to={{ name: "login" }}>로그인</Link>하세요.
+      {M.wildcard.needLoginToCreate((s) => (
+        <Link to={{ name: "login" }}>{s}</Link>
+      ))}
     </p>
   );
 }
@@ -169,7 +172,7 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
   const mineNames = useMemo(() => mineByName(mine), [mine]);
   const unresolved = useMemo(() => [...nameRefs(effective.items)].filter(([k]) => !mineNames.has(k)).map(([, v]) => v), [effective.items, mineNames]);
   const previewDoc = useMemo(() => toDoc({ ...effective, items: rewriteItems(effective.items, (n) => mineNames.get(nameKey(n))) }), [effective, mineNames]);
-  const blocked = unresolved.length > 0 ? `이름 참조 ${unresolved.map((n) => "${" + n + "}").join(", ")}는 내 와일드카드에 없습니다. 저장할 때 고릅니다.` : null;
+  const blocked = unresolved.length > 0 ? M.wildcard.unresolvedNames(unresolved.map((n) => "${" + n + "}").join(", ")) : null;
   const bundle = usePreviewBundle(previewDoc, id, blocked);
   const tree = useMemo(() => (bundle ? dependencyTree(bundle) : null), [bundle]);
 
@@ -195,11 +198,11 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
   const switchMode = (next: "list" | "text") => {
     if (next === mode) return;
     if (next === "text") {
-      if (!canUseTextView(doc.items)) return toast({ kind: "warning", text: "줄바꿈이 든 항목이 있어 텍스트 보기를 쓸 수 없습니다." });
+      if (!canUseTextView(doc.items)) return toast({ kind: "warning", text: M.wildcard.textViewBlocked });
       setText(itemsToText(doc.items));
     } else {
       const r = textItems(text);
-      if (r.badWeights.length > 0) return setMessage(`가중치는 0~1,000,000입니다 (${r.badWeights.map((i) => i + 1).join(", ")}번째 줄)`);
+      if (r.badWeights.length > 0) return setMessage(M.wildcard.badWeights(r.badWeights.map((i) => i + 1).join(", ")));
       setDoc({ ...doc, items: r.items });
     }
     setMessage(null);
@@ -215,7 +218,7 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
       let items: EditItem[] = doc.items;
       if (mode === "text") {
         const r = textItems(text);
-        if (r.badWeights.length > 0) throw new Error(`가중치는 0~1,000,000입니다 (${r.badWeights.map((i) => i + 1).join(", ")}번째 줄)`);
+        if (r.badWeights.length > 0) throw new Error(M.wildcard.badWeights(r.badWeights.map((i) => i + 1).join(", ")));
         items = r.items;
       }
       // 이름 참조: 내 것 → 아니면 고르기 → 가져오기 (사용자 결정 2026-11-03)
@@ -223,9 +226,9 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
       for (const [key, name] of nameRefs(items)) {
         if (map.has(key)) continue;
         const card = await askPick(name);
-        if (!card) return toast({ text: "저장을 취소했습니다." });
+        if (!card) return toast({ text: M.wildcard.saveCanceled });
         const root = await askImport(card);
-        if (!root) return toast({ text: "저장을 취소했습니다." });
+        if (!root) return toast({ text: M.wildcard.saveCanceled });
         map.set(key, root);
       }
       items = rewriteItems(items, (n) => map.get(nameKey(n)));
@@ -275,7 +278,7 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
   }, []);
 
   const remove = async () => {
-    if (!id || !window.confirm(`"${base.doc.name}"을(를) 지울까요? 이 ID를 쓰는 노드도 더는 받지 못합니다.`)) return;
+    if (!id || !window.confirm(M.wildcard.confirmDelete(base.doc.name))) return;
     try {
       await api.remove(id);
       clearDraft(draftKey);
@@ -284,14 +287,14 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
     } catch (e) {
       if (e instanceof ApiError && e.code === "E_IN_USE") {
         const deps = (e.detail.dependents as Array<{ name: string }> | undefined)?.map((d) => d.name).join(", ");
-        toast({ kind: "error", text: `다른 와일드카드가 쓰고 있어 지울 수 없습니다: ${deps}` });
+        toast({ kind: "error", text: M.wildcard.deleteInUse(String(deps)) });
       } else toast({ kind: "error", text: String(e) });
     }
   };
 
   // 새 와일드카드 만들기를 그만둔다: 쓴 것이 있으면 한 번 묻고, 임시 보관도 지운 뒤 들어오기 전 화면으로
   const cancelNew = () => {
-    if (dirty && !window.confirm("작성 중인 새 와일드카드를 버리고 나갈까요? 임시 보관한 내용도 지웁니다.")) return;
+    if (dirty && !window.confirm(M.wildcard.confirmDiscardNew)) return;
     clearDraft("new");
     setOffer(null);
     tabs.close(tabKey, { force: true, navigate: false });
@@ -306,8 +309,7 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
       <main className="editor-pane">
         {offer && (
           <div className="banner banner-info" role="status">
-            저장하지 않은 내용이 있습니다 ({new Date(offer.savedAt).toLocaleString("ko-KR")}).
-            {offer.baseHash !== base.hash && " 그 뒤 다른 곳에서 새 버전이 저장되었습니다."}
+            {M.wildcard.draftFound(formatDateTime(offer.savedAt), offer.baseHash !== base.hash)}
             <button
               type="button"
               className="btn btn-sm"
@@ -318,7 +320,7 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
                 setOffer(null);
               }}
             >
-              복구
+              {M.wildcard.draftRestore}
             </button>
             <button
               type="button"
@@ -328,28 +330,28 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
                 setOffer(null);
               }}
             >
-              버리기
+              {M.wildcard.draftDiscard}
             </button>
           </div>
         )}
         <div className="editor-head">
-          <input className="input editor-name" value={doc.name} placeholder="이름" aria-label="이름" maxLength={64 * 2} onChange={(e) => setDoc({ ...doc, name: e.target.value })} />
+          <input className="input editor-name" value={doc.name} placeholder={M.wildcard.name} aria-label={M.wildcard.name} maxLength={64 * 2} onChange={(e) => setDoc({ ...doc, name: e.target.value })} />
           <div className="editor-status">
             <span className={dirty ? "text-warning" : "text-muted"}>
-              {id ? `v${base.seq}` : "새 와일드카드"} · {dirty ? "저장 안 됨" : "저장됨"}
+              {id ? `v${base.seq}` : M.common.newWildcard} · {dirty ? M.common.unsaved : M.wildcard.saved}
             </span>
             {fixed && <FixedBadge />}
             {id && <CopyId id={id} />}
             <button type="button" className="btn btn-sm" onClick={() => void save()} disabled={saving} title="Ctrl+S">
-              {saving ? "저장 중…" : "저장"}
+              {saving ? M.wildcard.saving : M.common.save}
             </button>
             {id ? (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void remove()}>
-                삭제
+                {M.wildcard.delete}
               </button>
             ) : (
               <button type="button" className="btn btn-ghost btn-sm" onClick={cancelNew} disabled={saving}>
-                취소
+                {M.common.cancel}
               </button>
             )}
           </div>
@@ -358,39 +360,39 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
         {/* 설명칸을 항목 입력칸으로 아는 사람이 있었다(사용자 요청 2026-11-09). 라벨을 달고 한 줄로 줄여, 내용은 아래 "항목"에 쓴다는 것을 보인다 */}
         <div className="editor-desc-field">
           <label className="label" htmlFor={descId}>
-            설명 <span className="text-muted">선택 · 뽑기에 쓰이지 않음</span>
+            {M.wildcard.description} <span className="text-muted">{M.wildcard.descriptionNote}</span>
           </label>
           <textarea
             id={descId}
             className="input editor-desc"
             rows={Math.min(6, (doc.description ?? "").split("\n").length)}
             value={doc.description ?? ""}
-            placeholder="둘러보기 카드에 보이는 소개 글 (글자 그대로 보입니다)"
+            placeholder={M.wildcard.descriptionPlaceholder}
             onChange={(e) => setDoc({ ...doc, description: e.target.value })}
           />
         </div>
         <div className="editor-select">
           <label className="label">
-            개수
-            <input className="input input-sm editor-num" inputMode="numeric" aria-label="최소 개수" value={count[0]} onChange={(e) => setDoc({ ...doc, count: [toInt(e.target.value), count[1]] })} />~
-            <input className="input input-sm editor-num" inputMode="numeric" aria-label="최대 개수" value={count[1]} onChange={(e) => setDoc({ ...doc, count: [count[0], toInt(e.target.value)] })} />
+            {M.wildcard.count}
+            <input className="input input-sm editor-num" inputMode="numeric" aria-label={M.wildcard.countMin} value={count[0]} onChange={(e) => setDoc({ ...doc, count: [toInt(e.target.value), count[1]] })} />~
+            <input className="input input-sm editor-num" inputMode="numeric" aria-label={M.wildcard.countMax} value={count[1]} onChange={(e) => setDoc({ ...doc, count: [count[0], toInt(e.target.value)] })} />
           </label>
           <label className="label">
-            구분자
-            <input className="input input-sm editor-sep" value={doc.sep ?? ""} placeholder={JSON.stringify(DEFAULT_SEP)} aria-label="구분자" onChange={(e) => setDoc({ ...doc, sep: e.target.value === "" ? undefined : e.target.value })} />
+            {M.wildcard.sep}
+            <input className="input input-sm editor-sep" value={doc.sep ?? ""} placeholder={JSON.stringify(DEFAULT_SEP)} aria-label={M.wildcard.sep} onChange={(e) => setDoc({ ...doc, sep: e.target.value === "" ? undefined : e.target.value })} />
           </label>
-          <div className="chip-group" role="group" aria-label="보기">
+          <div className="chip-group" role="group" aria-label={M.wildcard.viewLabel}>
             <button type="button" className="chip" aria-pressed={mode === "list"} onClick={() => switchMode("list")}>
-              목록 보기
+              {M.wildcard.listView}
             </button>
             <button type="button" className="chip" aria-pressed={mode === "text"} onClick={() => switchMode("text")}>
-              텍스트 보기
+              {M.wildcard.textView}
             </button>
           </div>
           <GuideButton />
         </div>
         <h2 className="editor-section-title">
-          항목 <span className="text-muted">{effective.items.length}개</span>
+          {M.wildcard.items} <span className="text-muted">{M.wildcard.itemCount(effective.items.length)}</span>
         </h2>
         {message && (
           <div className="banner banner-error" role="alert">
@@ -402,9 +404,11 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
         ) : (
           <div className="text-view">
             <p className="text-muted">
-              한 줄에 항목 하나. <code>3* red hair</code>는 가중치 3, <code>*</code>는 빈 항목. 돌아가면 줄을 비교해 항목 ID를 유지합니다.
+              {M.wildcard.textViewHelp((s) => (
+                <code>{s}</code>
+              ))}
             </p>
-            <CmEditor value={text} onChange={setText} context={textContext} className="text-cm" label="텍스트 보기" textView />
+            <CmEditor value={text} onChange={setText} context={textContext} className="text-cm" label={M.wildcard.textView} textView />
           </div>
         )}
       </main>
@@ -447,36 +451,36 @@ const toInt = (s: string) => {
 };
 
 function warningText(ws: Warning[], unchanged: boolean): ToastInput {
-  if (ws.length === 0) return unchanged ? { kind: "info", text: "바뀐 내용이 없어 새 버전을 만들지 않았습니다." } : { kind: "success", text: "저장했습니다." };
+  if (ws.length === 0) return unchanged ? { kind: "info", text: M.wildcard.saveUnchanged } : { kind: "success", text: M.wildcard.saveDone };
   const name = (id: string) => getMeta(id)?.name ?? id;
   const parts = ws.map((w) =>
-    w.code === "W_DEPTH" ? `${name(w.wildcard)}: 깊이 ${w.depth}(상한 16)라 전개가 항상 실패합니다` : w.code === "W_BUNDLE_SIZE" ? `${name(w.wildcard)}: 묶음이 2MB를 넘습니다` : `${name(w.wildcard)}: 후보 가중치 합이 0이 됩니다`,
+    w.code === "W_DEPTH" ? M.wildcard.warnings.depth(name(w.wildcard), w.depth) : w.code === "W_BUNDLE_SIZE" ? M.wildcard.warnings.bundleSize(name(w.wildcard)) : M.wildcard.warnings.weightZero(name(w.wildcard)),
   );
-  return { kind: "warning", text: "저장했지만 경고가 있습니다. " + parts.join(" / ") };
+  return { kind: "warning", text: M.wildcard.saveWarned(parts.join(" / ")) };
 }
 
 function saveErrorText(e: ApiError): string {
   switch (e.code) {
     case "E_SYNTAX": {
       const s = e.detail.syntax as { code?: string } | undefined;
-      return `문법 오류: ${syntaxMessage(s?.code ?? "")} (항목 ${String(e.detail.item)})`;
+      return M.wildcard.errors.syntax(syntaxMessage(s?.code ?? ""), String(e.detail.item));
     }
     case "E_REF_NOT_FOUND":
-      return "내 와일드카드가 아닌 참조가 있습니다. 자동완성에서 골라 가져오세요.";
+      return M.wildcard.errors.refNotMine;
     case "E_CYCLE":
-      return "참조가 순환합니다: " + ((e.detail.path as string[] | undefined)?.map((id) => getMeta(id)?.name ?? id).join(" → ") ?? "");
+      return M.wildcard.errors.cycle((e.detail.path as string[] | undefined)?.map((id) => getMeta(id)?.name ?? id).join(" → ") ?? "");
     case "E_NAME":
-      return "이름: 1~64자, 앞뒤 공백 없이 써 주세요.";
+      return M.wildcard.errors.name;
     case "E_NAME_TAKEN":
-      return "같은 이름의 와일드카드가 이미 있습니다.";
+      return M.wildcard.errors.nameTaken;
     case "E_WEIGHT_ZERO":
-      return "후보 가중치의 합이 0입니다.";
+      return M.wildcard.errors.weightZero;
     case "E_SCHEMA":
-      return "문서 형식 오류: " + ((e.detail.issues as Array<{ path: string[]; message: string }> | undefined)?.map((i) => `${i.path.join(".")} ${i.message}`).join(", ") ?? e.message);
+      return M.wildcard.errors.schema((e.detail.issues as Array<{ path: string[]; message: string }> | undefined)?.map((i) => `${i.path.join(".")} ${i.message}`).join(", ") ?? e.message);
     case "E_TOO_LARGE":
-      return "문서가 256KB를 넘습니다.";
+      return M.wildcard.errors.tooLarge;
     case "E_AUTH":
-      return "로그인이 풀렸습니다. 다시 로그인해 주세요(내용은 임시 보관되어 있습니다).";
+      return M.wildcard.errors.loggedOut;
     default:
       return e.message;
   }
@@ -485,15 +489,15 @@ function saveErrorText(e: ApiError): string {
 /** 버튼 글자는 바꾸지 않는다. "복사됨"으로 바꾸면 폭이 줄어 머리줄 줄바꿈이 흔들렸다(사용자 요청 2026-11-09). 알림은 토스트 */
 function CopyId({ id }: { id: string }) {
   const toast = useToast();
-  const failed = () => toast({ kind: "error", text: "클립보드에 쓸 수 없습니다(브라우저가 막음)" });
+  const failed = () => toast({ kind: "error", text: M.common.clipboardBlocked });
   return (
     <button
       type="button"
       className="btn btn-ghost btn-sm copy-id"
-      title="ComfyUI 노드에 붙여 넣을 ID (누르면 복사)"
+      title={M.wildcard.copyIdHint}
       onClick={() => {
         if (!navigator.clipboard) return failed();
-        navigator.clipboard.writeText(id).then(() => toast({ kind: "success", text: `ID ${id}를 복사했습니다` }), failed);
+        navigator.clipboard.writeText(id).then(() => toast({ kind: "success", text: M.wildcard.copiedId(id) }), failed);
       }}
     >
       ID {id}
@@ -514,7 +518,7 @@ function CategoryChips({ value, onChange, readOnly }: { value: number[]; onChang
     );
   }
   return (
-    <div className="chip-group" role="group" aria-label="분류">
+    <div className="chip-group" role="group" aria-label={M.common.category}>
       {CATEGORIES.map((c) => (
         <button key={c.id} type="button" className="chip" aria-pressed={value.includes(c.id)} onClick={() => onChange?.(value.includes(c.id) ? value.filter((x) => x !== c.id) : [...value, c.id].sort((a, b) => a - b))}>
           {c.label}
@@ -554,7 +558,7 @@ function ReadOnly({ detail, mine, onPickVersion }: { detail: WildcardDetail; min
   const items = useMemo(() => fromDoc(detail.doc).items, [detail.doc]);
   useEffect(() => requestMeta(directRefs(detail.doc)), [detail.doc]);
 
-  const needLogin = () => toast({ kind: "warning", text: "로그인해야 합니다." });
+  const needLogin = () => toast({ kind: "warning", text: M.wildcard.needLogin });
   const toggleLike = async () => {
     if (!user) return needLogin();
     try {
@@ -582,9 +586,9 @@ function ReadOnly({ detail, mine, onPickVersion }: { detail: WildcardDetail; min
       <main className="editor-pane">
         {!latest && (
           <div className="banner banner-info" role="status">
-            옛 버전 v{detail.seq}을(를) 보고 있습니다(최신 v{detail.version}). 미리보기의 하위 와일드카드는 지금 최신 기준입니다.
+            {M.wildcard.oldVersion(detail.seq, detail.version)}
             <button type="button" className="btn btn-sm" onClick={() => onPickVersion(undefined)}>
-              최신으로
+              {M.wildcard.toLatest}
             </button>
           </div>
         )}
@@ -596,7 +600,10 @@ function ReadOnly({ detail, mine, onPickVersion }: { detail: WildcardDetail; min
               {detail.forkedFrom && (
                 <>
                   {" "}
-                  · 가져옴: <Link to={{ name: "wildcard", id: detail.forkedFrom.wildcard }}>원본</Link>
+                  ·{" "}
+                  {M.wildcard.importedFrom((s) => (
+                    <Link to={{ name: "wildcard", id: detail.forkedFrom!.wildcard }}>{s}</Link>
+                  ))}
                   {detail.forkedFrom.owner && ` (${detail.forkedFrom.owner})`}
                 </>
               )}
@@ -608,13 +615,13 @@ function ReadOnly({ detail, mine, onPickVersion }: { detail: WildcardDetail; min
           {!mine && (
             <>
               <button type="button" className="btn btn-secondary btn-sm" aria-pressed={likes.liked} onClick={() => void toggleLike()}>
-                {likes.liked ? "♥" : "♡"} 좋아요 {likes.count}
+                {likes.liked ? "♥" : "♡"} {M.common.like} {likes.count}
               </button>
               <button type="button" className="btn btn-secondary btn-sm" aria-pressed={fav} onClick={() => void toggleFav()}>
-                {fav ? "★ 즐겨찾기됨" : "☆ 즐겨찾기"}
+                {fav ? `★ ${M.wildcard.favorited}` : `☆ ${M.common.favorites}`}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => (user ? setImporting(true) : needLogin())}>
-                가져오기
+                {M.common.import}
               </button>
             </>
           )}
@@ -623,9 +630,7 @@ function ReadOnly({ detail, mine, onPickVersion }: { detail: WildcardDetail; min
         </div>
         <CategoryChips value={detail.categories} readOnly />
         {detail.doc.description && <p className="wc-desc">{detail.doc.description}</p>}
-        <p className="text-muted">
-          개수 {count[0]}~{count[1]} · 구분자 <code>{JSON.stringify(sep)}</code> · 항목 {items.length}개
-        </p>
+        <p className="text-muted">{M.wildcard.summary(count[0], count[1], <code>{JSON.stringify(sep)}</code>, items.length)}</p>
         <ItemList items={items} context={context} lint={context.lint} readOnly highlight={highlight} />
       </main>
       <aside className="side-pane">
