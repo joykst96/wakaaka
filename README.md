@@ -1,4 +1,9 @@
-# 와카아카 (wakaaka)
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/readme-dark.svg">
+    <img src="docs/logo/readme-light.svg" width="440" alt="와카아카 (wakaaka)">
+  </picture>
+</h1>
 
 프롬프트 와일드카드를 웹에서 편집·저장·공유하고, ComfyUI 노드에서 ID와 seed로 불러 쓰는 서비스.
 
