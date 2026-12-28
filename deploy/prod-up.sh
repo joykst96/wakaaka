@@ -2,6 +2,8 @@
 # 운영 배포 (DESIGN 10절 "운영 배포"). 커밋된 HEAD만 서버 ~/docker/wakaaka/src로 보내고 거기서 빌드해 띄운다.
 #   deploy/prod-up.sh
 # - 작업 트리가 깨끗하지 않으면(커밋하지 않은 변경, 추적하지 않는 새 파일) 멈춘다. 보낸 것 = 커밋이 되게.
+# - main에 push된 그 커밋의 CI(.github/workflows/ci.yml)가 성공이 아니면 멈춘다(DESIGN 10절 "CI"). gh로 묻는다.
+#   급하면 WAKAAKA_PROD_SKIP_CI=1로 건너뛴다. WAKAAKA_PROD_SSH=local(리허설)이면 보지 않는다.
 # - .env가 없으면 서버에서 POSTGRES_PASSWORD를 무작위로 만든다(권한 600, 저장소에 두지 않음).
 # - DB가 이미 돌고 있으면 배포 직전에 backup.sh pre-deploy로 백업한다.
 # - 이미지에 wakaaka-app:latest와 wakaaka-app:<커밋> 두 태그. 배포한 커밋과 시각을 deployed에 덧붙인다.
@@ -32,6 +34,40 @@ if [ -n "$(git status --porcelain)" ]; then
   fi
 fi
 REV=$(git rev-parse --short=12 "$TREE")
+
+# 이 커밋의 CI가 성공인지 본다. 성공이 아니거나 알 수 없으면 1
+check_ci() {
+  local sha out status conclusion url
+  sha=$(git rev-parse "$TREE")
+  # PR 실행은 세지 않는다. main에 push되어 돈 것만 본다
+  if ! out=$(gh run list --workflow ci.yml --commit "$sha" --event push --branch main --limit 1 \
+      --json status,conclusion,url --jq '.[] | [.status, .conclusion, .url] | join("|")'); then
+    echo "could not ask GitHub for the CI result (gh installed and logged in?)" >&2
+    return 1
+  fi
+  if [ -z "$out" ]; then
+    echo "no CI run for $REV on main; push it first (git push), then wait for CI" >&2
+    return 1
+  fi
+  IFS='|' read -r status conclusion url <<< "$out"
+  if [ "$status" != completed ]; then
+    echo "CI for $REV is not finished ($status): $url" >&2
+    return 1
+  fi
+  if [ "$conclusion" != success ]; then
+    echo "CI for $REV did not pass ($conclusion): $url" >&2
+    return 1
+  fi
+  echo "CI passed for $REV: $url"
+}
+if [ "$HOST" = local ]; then
+  : # 리허설은 push하지 않은 커밋으로도 한다
+elif [ "${WAKAAKA_PROD_SKIP_CI:-}" = 1 ]; then
+  echo "WARNING: skipping the CI check for $REV (WAKAAKA_PROD_SKIP_CI=1)" >&2
+elif ! check_ci; then
+  echo "not deployed. to deploy anyway: WAKAAKA_PROD_SKIP_CI=1 deploy/prod-up.sh" >&2
+  exit 1
+fi
 
 remote=$(cat <<REMOTE
 set -euo pipefail

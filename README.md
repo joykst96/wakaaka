@@ -85,7 +85,9 @@ DATABASE_URL=postgres://wakaaka:wakaaka@127.0.0.1:54329/wakaaka_test npm run see
 npm test
 ```
 
-타입 검사, 스타일 검사, vitest를 돌린다. API 테스트는 위의 로컬 Postgres가 떠 있어야 한다.
+타입 검사, 스타일 검사, vitest를 돌린다. API 테스트는 위의 로컬 Postgres가 떠 있어야 한다. 실제 태그 CSV로 하는 테스트 5개는 파일이 없으면 건너뛴다.
+
+`main` push와 PR마다 GitHub Actions([ci.yml](.github/workflows/ci.yml))가 같은 검사와 웹·Docker 이미지 빌드를 돌린다.
 
 Python 전개기(노드 저장소)는 공통 테스트 세트의 사본으로 돈다. 이 저장소의 세트를 바꿨으면 노드 저장소에서 이 세트로 돌려 본 뒤 사본을 갱신한다(노드 저장소 `tests/conformance/SOURCE.md`).
 

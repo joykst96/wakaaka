@@ -24,6 +24,8 @@ compose 변수 `WAKAAKA_TEST_BIND`(기본 `127.0.0.1`)는 앱 포트를 여는 �
 
 두 단계다. (1) 웹만 `vite build`, (2) 실행 이미지에 API `.ts`와 (1)의 `apps/web/dist`. 실행 이미지는 `WEB_DIST`로 웹을 같이 서빙한다(HTML에 CSP `default-src 'self'`).
 
+`ci-smoke.sh <이미지>`: 이미지를 빈 Postgres와 함께 띄워 `/health`와 첫 화면을 보고 지운다. CI가 쓰고, 이 PC에서도 돌릴 수 있다.
+
 ## 운영 서버 (DESIGN 10절 "운영 배포")
 
 - 위치: 서버의 `~/docker/wakaaka` (compose 프로젝트 `wakaaka`), 앱 `127.0.0.1:8491`(LAN에도 열지 않음).
@@ -34,7 +36,7 @@ compose 변수 `WAKAAKA_TEST_BIND`(기본 `127.0.0.1`)는 앱 포트를 여는 �
 
 | 스크립트 | 하는 일 |
 |---|---|
-| `prod-up.sh` | 커밋된 `HEAD`를 `git archive`로 보내 빌드하고 띄운다. 작업 트리가 깨끗하지 않으면 멈춘다. 처음이면 `.env`를 만들고, DB가 돌고 있으면 배포 직전 백업(`pre-deploy`). 이미지 태그 `latest`와 `<커밋>`(최근 5개만 남김) |
+| `prod-up.sh` | 커밋된 `HEAD`를 `git archive`로 보내 빌드하고 띄운다. 작업 트리가 깨끗하지 않거나 그 커밋의 CI가 통과하지 않았으면 멈춘다(`gh` 로그인 필요). 처음이면 `.env`를 만들고, DB가 돌고 있으면 배포 직전 백업(`pre-deploy`). 이미지 태그 `latest`와 `<커밋>`(최근 5개만 남김) |
 | `prod-tags.sh` | 태그 CSV를 보내고 가져온다(`test-tags.sh`와 같은 방식) |
 | `prod-defaults.sh` | 빈 DB에 기본 와일드카드를 전용 계정 `wakaaka`로 넣는다(DESIGN 10절). 이미 있으면 멈춘다 |
 | `prod-admin.sh <명령> [인자] [--yes]` | 관리 CLI(`apps/api/src/admin.ts`). `help`로 목록. 바꾸는 명령은 `--yes`가 없으면 드라이런 |
@@ -43,7 +45,7 @@ compose 변수 `WAKAAKA_TEST_BIND`(기본 `127.0.0.1`)는 앱 포트를 여는 �
 
 `~`가 든 값은 따옴표로 넘긴다(`WAKAAKA_PROD_DIR='~/docker/wakaaka-test'`). 따옴표가 없으면 Git Bash가 이 PC의 홈으로 펼친다.
 
-환경 변수: `WAKAAKA_PROD_SSH`(필수, `local`이면 이 PC), `WAKAAKA_PROD_DIR`(기본 `~/docker/wakaaka`), `WAKAAKA_PROD_PROJECT`(기본 `wakaaka`), `WAKAAKA_PROD_PORT`(기본 `8491`). 리허설 때만 `WAKAAKA_PROD_REHEARSE_DIRTY=1`(local에서 커밋하지 않은 변경으로).
+환경 변수: `WAKAAKA_PROD_SSH`(필수, `local`이면 이 PC), `WAKAAKA_PROD_DIR`(기본 `~/docker/wakaaka`), `WAKAAKA_PROD_PROJECT`(기본 `wakaaka`), `WAKAAKA_PROD_PORT`(기본 `8491`). `WAKAAKA_PROD_SKIP_CI=1`이면 CI 확인을 건너뛴다(급할 때만). 리허설 때만 `WAKAAKA_PROD_REHEARSE_DIRTY=1`(local에서 커밋하지 않은 변경으로).
 
 ### 서버에서 (`~/docker/wakaaka`, `prod-up.sh`가 `deploy/prod/`에서 복사)
 
@@ -56,7 +58,7 @@ compose 변수 `WAKAAKA_TEST_BIND`(기본 `127.0.0.1`)는 앱 포트를 여는 �
 
 ### 처음 배포 순서
 
-1. 이 PC: `deploy/prod-up.sh` → `deploy/prod-tags.sh` → `deploy/prod-defaults.sh` → 서버에서 `curl -s http://127.0.0.1:8491/health`.
+1. 이 PC: `main`에 push하고 CI가 끝나면 `deploy/prod-up.sh` → `deploy/prod-tags.sh` → `deploy/prod-defaults.sh` → 서버에서 `curl -s http://127.0.0.1:8491/health`.
 2. 서버의 cloudflared ingress에 운영 호스트 이름 → `http://127.0.0.1:8491`, 테스트 호스트 이름 → `http://localhost:8490`을 더하고 재시작한다. Cloudflare 쪽에서 속도 제한, `/assets/*` Cache Rule, 자동 삽입 스크립트 끄기를 설정한다(DESIGN 9·10절).
 3. 이 PC: 터널 두 주소에서 `/health`, 응답 헤더, 운영은 빈 DB, 테스트는 기존 데이터인지 확인.
 4. `deploy/prod-cron.sh`(매일 백업).

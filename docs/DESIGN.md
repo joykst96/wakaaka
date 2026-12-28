@@ -527,6 +527,16 @@ ComfyUI 기본 여러 줄 문자열 노드에 seed와 "생성 후 제어"만 붙
 - **옮기지 않는 것:** 사용자가 쓴 이름과 설명, 태그 DB의 한국어 설명은 데이터라 그대로 보인다. API의 오류 `message`는 영어 그대로이고, 화면은 오류 코드로 문구를 고른다. 관리 CLI와 ComfyUI 노드는 대상이 아니다.
 - `apps/web/test/i18n.test.ts`가 `src/`의 문자열과 JSX 글자에 한글이 있으면 실패한다(문구 파일, 주석, 정규식은 뺀다).
 
+### CI (2026-12-28, 사용자 결정)
+
+GitHub Actions(`.github/workflows/ci.yml`)는 검사만 한다. 배포는 이 PC의 스크립트로 한다.
+
+- **돌 때**: `main` push와 PR. 문서만 바뀐 커밋도 돈다(운영 배포가 커밋마다 결과를 찾기 때문). `main`의 실행은 새 push가 와도 취소하지 않는다.
+- **하는 일**: 세 작업을 동시에 돌린다. (1) core·web 검사와 웹 빌드, (2) API 테스트(Postgres, 세 묶음으로 나눔), (3) 운영 이미지 빌드와 빈 DB로 띄워 `/health` 확인.
+- 태그 CSV가 필요한 API 테스트 5개는 CI에서 건너뛴다(CSV를 저장소에 넣지 않는다). 태그 파서나 기본 와일드카드를 바꾸면 이 PC에서 돌린다.
+- **배포를 자동화하지 않는 이유**: 공개 저장소라 서버에 runner를 두면 외부 PR의 코드가 서버에서 돌 수 있고, SSH 키를 GitHub에 두면 GitHub이 뚫렸을 때 운영 서버까지 열린다. CI에는 비밀값을 두지 않고 권한은 `contents: read`만 준다.
+- **운영 배포 조건**: `prod-up.sh`는 `main`에 push된 그 커밋의 CI가 성공이어야 보낸다. 실패, 진행 중, 실행 없음(push하지 않은 커밋 포함), 조회 실패면 서버에 접속하기 전에 멈춘다. 급하면 `WAKAAKA_PROD_SKIP_CI=1`로 건너뛴다. 테스트 서버 배포와 `local` 리허설은 CI를 보지 않는다.
+
 ### 운영 배포 (Phase 6, 2026-11-04)
 
 | | 운영 | 테스트 |
@@ -534,7 +544,7 @@ ComfyUI 기본 여러 줄 문자열 노드에 seed와 "생성 후 제어"만 붙
 | 주소 | `https://wakaaka.baepoyong.com` | 테스트 호스트 이름(터널). LAN에는 열지 않는다 |
 | 서버 폴더, compose 프로젝트 | `~/docker/wakaaka`, `wakaaka` | `~/docker/wakaaka-test`, `wakaaka-test` |
 | 앱 포트 | `127.0.0.1:8491` | `127.0.0.1:8490` (2026-11-13에 서버에서 `0.0.0.0`에서 바뀜, 2026-11-19 저장소에 반영. compose 변수 `WAKAAKA_TEST_BIND`로 바꿀 수 있다) |
-| 보내는 것 | 커밋된 `HEAD`(`git archive`). 작업 트리가 깨끗하지 않으면 멈춘다 | 작업 트리(커밋하지 않은 변경 포함) |
+| 보내는 것 | 커밋된 `HEAD`(`git archive`). 작업 트리가 깨끗하지 않거나 그 커밋의 CI가 통과하지 않았으면 멈춘다(아래 "CI") | 작업 트리(커밋하지 않은 변경 포함) |
 | DB | 볼륨 `wakaaka_db`. 시드 없음 | 볼륨 `wakaaka-test_db`. 예시 시드 |
 | 스크립트 | `deploy/prod-up.sh`, `prod-tags.sh`, `prod-admin.sh`, `prod-backup-pull.sh` | `deploy/test-up.sh`, `test-reset.sh`, `test-tags.sh` |
 

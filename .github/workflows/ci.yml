@@ -1,0 +1,79 @@
+# 검사만 한다. 배포는 이 PC의 deploy/prod-up.sh가 하고, 그 스크립트가 이 워크플로의 결과를 본다 (DESIGN 10절 "CI").
+# 파일 이름(ci.yml)을 바꾸면 deploy/prod-up.sh도 고친다. 경로 필터를 두지 않는다: 커밋마다 결과가 있어야 배포할 수 있다.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# PR은 새 push가 오면 앞의 실행을 취소한다. main은 커밋마다 끝까지 돈다
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+env:
+  # deploy/Dockerfile의 node 이미지와 같은 버전
+  NODE_VERSION: "22.24.0"
+
+jobs:
+  core-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -w @wakaaka/core
+      - run: npm test -w @wakaaka/web
+      - run: npm run build -w @wakaaka/web
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:17.11-alpine
+        env:
+          POSTGRES_USER: wakaaka
+          POSTGRES_PASSWORD: wakaaka
+          POSTGRES_DB: wakaaka_test
+        ports: ["127.0.0.1:54329:5432"]
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U wakaaka -d wakaaka_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -w @wakaaka/api -- --shard=${{ matrix.shard }}/3
+
+  # 운영 이미지가 빌드되고, 빈 DB에서 마이그레이션을 거쳐 뜨는지
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build -f deploy/Dockerfile -t wakaaka-app:ci .
+      - name: Start the image and check /health
+        run: bash deploy/ci-smoke.sh wakaaka-app:ci
