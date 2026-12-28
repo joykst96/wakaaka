@@ -122,8 +122,9 @@ function mix(parts: readonly { num: bigint; den: bigint; dist: Dist }[]): Dist {
 
 /** 묶음 → NovelAI 프롬프트. 묶음은 전개할 수 있어야 한다(문법·참조·순환·깊이 오류면 그 오류를 돌려준다). */
 export function toNaiPrompt(bundle: unknown, options: { rootWildcard?: string } = {}): NaiResult {
-  const check = expand(bundle, 0n, options.rootWildcard ? { rootWildcard: options.rootWildcard } : {});
-  // 전개 횟수 상한은 seed마다 다르다. 변환에는 따로 작업량 상한이 있다
+  // 사전 검사(SPEC 4.1)만 한다. toImpactPrompt와 같다: 전개 횟수를 0으로 막으면 검사를 통과한 묶음은 첫 전개에서 E_BUDGET으로 멈춘다.
+  // 전개 상한은 seed마다 다르게 걸리므로 보지 않는다. 변환에는 따로 작업량 상한이 있다
+  const check = expand(bundle, 0n, { limits: { maxExpansions: 0 } });
   if (!check.ok && check.error.code !== "E_BUDGET") return { ok: false, error: check.error };
   try {
     return convert(bundle as Parameters<typeof convert>[0], options.rootWildcard ?? null);

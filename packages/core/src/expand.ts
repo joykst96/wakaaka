@@ -2,14 +2,19 @@
 
 import { cleanupWithMap } from "./cleanup.ts";
 import { collectRefs, isCommentItem, parse, type Node, type ParseError, type SyntaxErrorCode } from "./parser.ts";
-import { bounded, derive, sampleWithoutReplacement, SplitMix64 } from "./random.ts";
+import { bounded, derive, sampleIndices, SplitMix64 } from "./random.ts";
 import { expandDocSchema } from "./schema.ts";
 
 export interface Limits {
   maxDepth: number;
+  /** expand_doc 호출과 spread 펼치기 횟수 */
   maxExpansions: number;
+  /** 훑은 후보 항목(spread를 펼친 것, 가중치 0 포함)과 선택지 보기의 수 */
+  maxEntries: number;
+  /** 쉼표 정리 전 결과의 글자 수(코드 포인트) */
+  maxLength: number;
 }
-export const DEFAULT_LIMITS: Readonly<Limits> = { maxDepth: 16, maxExpansions: 10000 };
+export const DEFAULT_LIMITS: Readonly<Limits> = { maxDepth: 16, maxExpansions: 10_000, maxEntries: 500_000, maxLength: 1_000_000 };
 
 export type ExpandErrorCode =
   | "E_FORMAT"
@@ -61,13 +66,13 @@ export interface ExpandOptions {
 interface TextItem {
   kind: "text";
   id: string;
-  w: bigint;
+  w: number;
   nodes: Node[];
 }
 interface RefItem {
   kind: "ref";
   id: string;
-  w: bigint;
+  w: number;
   spread: boolean;
   wildcard: string;
   target: string;
@@ -79,6 +84,7 @@ interface Doc {
   min: number;
   max: number;
   sep: string;
+  sepLength: number;
   items: Item[];
   /** 이 문서에서 나가는 간선(대상 해시). 중복 없음 */
   edges: string[];
@@ -87,7 +93,7 @@ interface Doc {
 interface Entry {
   item: Item;
   key: string[];
-  w: bigint;
+  w: number;
   doc: Doc;
   wildcard: string | null;
 }
@@ -112,6 +118,15 @@ function parseSeed(seed: bigint | string): bigint | null {
     seed = BigInt(seed);
   }
   return seed >= 0n && seed <= SEED_MAX ? seed : null;
+}
+
+/** 글자 수. SPEC의 글자는 코드 포인트다(짝 없는 서로게이트는 하나로 센다) */
+function codePoints(s: string): number {
+  let n = s.length;
+  for (let i = 1; i < s.length; i++) {
+    if ((s.charCodeAt(i) & 0xfc00) === 0xdc00 && (s.charCodeAt(i - 1) & 0xfc00) === 0xd800) n--;
+  }
+  return n;
 }
 
 function compareKeys(a: readonly string[], b: readonly string[]): number {
@@ -166,9 +181,18 @@ function expandOrThrow(bundle: unknown, seedIn: bigint | string, options: Expand
 
   // 4.2 절차
   const sources: SourceRange[] = [];
-  let used = 0;
+  let expansions = 0;
+  let entriesSeen = 0;
+  let length = 0;
   const spend = () => {
-    if (++used > limits.maxExpansions) throw new Fail({ code: "E_BUDGET" });
+    if (++expansions > limits.maxExpansions) throw new Fail({ code: "E_BUDGET" });
+  };
+  const spendEntries = (n: number) => {
+    if ((entriesSeen += n) > limits.maxEntries) throw new Fail({ code: "E_BUDGET" });
+  };
+  /** 한 번 붙인 글자는 정리 전 결과에 그대로 남는다. 그래서 붙이기 전에 센 합이 그 길이다 */
+  const spendLength = (n: number) => {
+    if ((length += n) > limits.maxLength) throw new Fail({ code: "E_BUDGET" });
   };
   const docOf = (hash: string) => prepared.get(hash)!;
 
@@ -178,6 +202,7 @@ function expandOrThrow(bundle: unknown, seedIn: bigint | string, options: Expand
         spend();
         pool(docOf(it.target), it.wildcard, [...prefix, it.id], out);
       } else {
+        spendEntries(1);
         out.push({ item: it, key: [...prefix, it.id], w: it.w, doc: d, wildcard });
       }
     }
@@ -189,8 +214,8 @@ function expandOrThrow(bundle: unknown, seedIn: bigint | string, options: Expand
     const entries = pool(d, wildcard, [], []);
     const rng = new SplitMix64(derive(c, "select"));
     const k = d.min + Number(bounded(rng, BigInt(d.max - d.min + 1)));
-    const cands = entries.filter((e) => e.w > 0n).sort((a, b) => compareKeys(a.key, b.key));
-    const picks = sampleWithoutReplacement(
+    const cands = entries.filter((e) => e.w > 0).sort((a, b) => compareKeys(a.key, b.key));
+    const picks = sampleIndices(
       rng,
       cands.map((e) => e.w),
       k,
@@ -207,7 +232,12 @@ function expandOrThrow(bundle: unknown, seedIn: bigint | string, options: Expand
       sources.push(span);
       const s = expandItem(e.item, e.doc, t, start);
       span.end = start + s.length;
-      if (s !== "") out += (out === "" ? "" : d.sep) + s;
+      if (s === "") continue;
+      if (out !== "") {
+        spendLength(d.sepLength);
+        out += d.sep;
+      }
+      out += s;
     }
     return out;
   };
@@ -221,6 +251,7 @@ function expandOrThrow(bundle: unknown, seedIn: bigint | string, options: Expand
     let out = "";
     for (const nd of nodes) {
       if (nd.type === "text") {
+        spendLength(codePoints(nd.value));
         out += nd.value;
       } else if (nd.type === "ref") {
         // 사전 검사에서 저장 형태만 통과했으므로 kind는 "w"이고 lock으로 풀린다.
@@ -228,7 +259,8 @@ function expandOrThrow(bundle: unknown, seedIn: bigint | string, options: Expand
         out += expandDoc(docOf(lock[nd.id] as string), nd.id, derive(t, "pos:" + nd.n), base + out.length);
       } else {
         // SPEC 4.2 선택지 뽑기: 보기 가중치로 6.4절 추출 1번. 안 적은 보기는 1이라 모두 1이면 bounded(보기 수)와 같다
-        const a = sampleWithoutReplacement(new SplitMix64(derive(t, "pos:" + nd.n)), nd.weights.map(BigInt), 1)[0]!;
+        spendEntries(nd.alts.length);
+        const a = sampleIndices(new SplitMix64(derive(t, "pos:" + nd.n)), nd.weights, 1)[0]!;
         options.trace?.({ type: "choice", hash: owner.hash, item: itemId, n: nd.n, alt: a });
         out += render(nd.alts[a]!, owner, itemId, t, base + out.length);
       }
@@ -256,7 +288,7 @@ function prepareDoc(hash: string, raw: unknown, resolve: (wildcard: string, hash
   const edges = new Set<string>();
   // SPEC 2.7: 주석 항목은 스키마만 보고(위 safeParse) 문서에 없는 것처럼 뺀다. 문법·참조·간선·후보 어디에도 들지 않는다
   const items: Item[] = d.items.filter((it) => !isCommentItem(it)).map((it): Item => {
-    const w = BigInt(it.w ?? 1);
+    const w = it.w ?? 1;
     if (it.ref !== undefined) {
       const target = resolve(it.ref.wildcard, hash, it.id);
       edges.add(target);
@@ -270,7 +302,8 @@ function prepareDoc(hash: string, raw: unknown, resolve: (wildcard: string, hash
     return { kind: "text", id: it.id, w, nodes: p.nodes };
   });
   const [min, max] = d.select?.count ?? [1, 1];
-  return { hash, min, max, sep: d.select?.sep ?? ", ", items, edges: [...edges] };
+  const sep = d.select?.sep ?? ", ";
+  return { hash, min, max, sep, sepLength: codePoints(sep), items, edges: [...edges] };
 }
 
 /** 루트에서 시작하는 가장 긴 간선 경로의 길이. 순환이 있으면 E_CYCLE. 재귀 없이 돈다. */

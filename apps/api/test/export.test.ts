@@ -71,4 +71,20 @@ describe("Impact Pack 내보내기", () => {
     expect(r.status).toBe(422);
     expect(r.body.error).toMatchObject({ code: "E_EXPAND", expand: { code: "E_BUDGET" } });
   });
+
+  it("큰 하위를 여러 번 부르는 묶음도 저장되고, 전개와 내보내기는 422 E_BUDGET으로 바로 끝난다", async () => {
+    const anon = new Client(env);
+    // 상한이 없으면 앞의 것은 메모리가 모자라 프로세스가 죽고, 뒤의 것은 저장(예시 계산)부터 몇 초씩 걸린다
+    const text = await alice.create(doc("big text", [{ id: "a", text: "a, ".repeat(80_000) }]));
+    const items = await alice.create(doc("big list", Array.from({ length: 5000 }, (_, i) => ({ id: "i" + i, text: "x" + i }))));
+    for (const [sub, n] of [[text, 100], [items, 9000]] as const) {
+      const id = await alice.create(doc(`calls ${n}`, [{ id: "a", text: W(sub).repeat(n) }]));
+      expect((await alice.get(`/api/wildcards/${id}`)).status).toBe(200);
+      for (const path of ["resolve?seed=0", "export?format=nai", "export?format=impact"]) {
+        const r = await anon.get(`/api/w/${id}/${path}`);
+        expect(r.status, path).toBe(422);
+        expect(r.body.error, path).toMatchObject({ code: "E_EXPAND", expand: { code: "E_BUDGET" } });
+      }
+    }
+  });
 });

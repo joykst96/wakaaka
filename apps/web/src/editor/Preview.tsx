@@ -21,7 +21,7 @@ const ERROR_TEXT: Record<string, string> = {
   E_UNRESOLVED: "찾을 수 없는 참조가 있습니다",
   E_CYCLE: "참조가 순환합니다",
   E_DEPTH: "깊이 상한(16)을 넘습니다",
-  E_BUDGET: "전개 횟수 상한(10,000)을 넘습니다",
+  E_BUDGET: "전개 상한(전개 10,000번, 항목·보기 500,000개, 1,000,000자)을 넘습니다",
   E_DOC: "문서 형식 오류",
 };
 

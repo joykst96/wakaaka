@@ -13,7 +13,7 @@ export interface ExpandCase {
   name: string;
   about?: string;
   covers?: string[];
-  limits?: { maxDepth?: number; maxExpansions?: number };
+  limits?: { maxDepth?: number; maxExpansions?: number; maxEntries?: number; maxLength?: number };
   bundle: any;
   runs: Array<{ seed: string; text?: string; error?: string }>;
 }

@@ -81,3 +81,53 @@ export function sampleWithoutReplacement(rng: SplitMix64, weights: readonly bigi
   }
   return picks;
 }
+
+/** 이보다 많이 뽑으면 누적합 트리를 쓴다 */
+const TREE_FROM = 16;
+
+/**
+ * sampleWithoutReplacement와 결과가 같고 빠르다. 가중치를 number로 받는다(0 이상의 정수).
+ * 그쪽은 뽑을 때마다 후보를 모두 훑어서, 항목 5,000개를 모두 뽑는 문서 하나에 0.2초가 걸린다.
+ */
+export function sampleIndices(rng: SplitMix64, weights: readonly number[], k: number): number[] {
+  const n = weights.length;
+  let total = 0;
+  for (const w of weights) total += w;
+  // 합이 2^53을 넘으면 number로 정확히 셀 수 없다
+  if (total > Number.MAX_SAFE_INTEGER) return sampleWithoutReplacement(rng, weights.map(BigInt), k);
+  const m = Math.min(k, n);
+  const picks: number[] = [];
+  if (m <= TREE_FROM) {
+    const left = m > 1 ? weights.slice() : weights;
+    for (let c = 0; c < m; c++) {
+      let r = Number(bounded(rng, BigInt(total)));
+      let i = 0;
+      while (r >= left[i]!) r -= left[i++]!;
+      picks.push(i);
+      total -= left[i]!;
+      if (m > 1) (left as number[])[i] = 0; // 뺀 것은 가중치 0과 같다: r < 0일 수 없어 다시 뽑히지 않는다
+    }
+    return picks;
+  }
+  // 펜윅 트리: tree[i]는 i에서 끝나는 lowbit(i)개의 합
+  const tree = new Float64Array(n + 1);
+  for (let i = 1; i <= n; i++) {
+    tree[i]! += weights[i - 1]!;
+    const up = i + (i & -i);
+    if (up <= n) tree[up]! += tree[i]!;
+  }
+  const top = 1 << (31 - Math.clz32(n));
+  for (let c = 0; c < m; c++) {
+    let r = Number(bounded(rng, BigInt(total)));
+    // 앞에서부터의 합이 r보다 커지는 첫 후보
+    let i = 0;
+    for (let step = top; step > 0; step >>= 1) {
+      if (i + step <= n && tree[i + step]! <= r) r -= tree[(i += step)]!;
+    }
+    picks.push(i);
+    const w = weights[i]!;
+    total -= w;
+    for (let j = i + 1; j <= n; j += j & -j) tree[j]! -= w;
+  }
+  return picks;
+}

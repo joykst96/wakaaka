@@ -1,7 +1,7 @@
 // SPEC 4.3 성질을 공통 테스트 세트의 모든 사례와 seed에서 검사한다 (check.py가 참조 모델에 하는 것과 같은 변형).
 
 import { describe, expect, test } from "vitest";
-import { expand, type ExpandResult, type TraceEvent } from "../src/expand.ts";
+import { expand, type ExpandResult, type Limits, type TraceEvent } from "../src/expand.ts";
 import { parse, type Node } from "../src/parser.ts";
 import { loadExpandCases, type ExpandCase } from "./conformance.ts";
 
@@ -25,9 +25,9 @@ function outcome(r: ExpandResult) {
   return r.ok ? { text: r.text } : { error: r.error.code };
 }
 
-function runAll(c: ExpandCase, bundle: any, seed: string) {
+function runAll(c: ExpandCase, bundle: any, seed: string, limits: Partial<Limits> = {}) {
   const trace: TraceEvent[] = [];
-  const r = expand(bundle, seed, { limits: c.limits ?? {}, trace: (e) => trace.push(e) });
+  const r = expand(bundle, seed, { limits: { ...c.limits, ...limits }, trace: (e) => trace.push(e) });
   return { r: outcome(r), trace };
 }
 
@@ -139,8 +139,9 @@ describe("SPEC 4.3 성질 (모든 공통 사례)", () => {
       const v = variant(c.bundle, appendText);
       if (v.changed === 0) continue;
       for (const run of c.runs) {
-        const a = runAll(c, c.bundle, run.seed);
-        const b = runAll(c, v.bundle, run.seed);
+        // 글자 수 상한은 텍스트에 달려 있으므로 끄고 견준다
+        const a = runAll(c, c.bundle, run.seed, { maxLength: Infinity });
+        const b = runAll(c, v.bundle, run.seed, { maxLength: Infinity });
         expect(b.trace, `${c.file} seed ${run.seed}`).toEqual(a.trace);
         expect("error" in b.r ? b.r.error : "ok").toBe("error" in a.r ? a.r.error : "ok");
         compared++;
