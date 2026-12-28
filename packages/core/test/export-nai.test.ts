@@ -157,6 +157,25 @@ describe("조합이 많을 때", () => {
     expect(r.ok ? "ok" : r.error.code).toBe("E_BUDGET");
     expect(Date.now() - t).toBeLessThan(5000);
   });
+  // 결과에 글자를 거의 남기지 않으면서 일만 늘리는 묶음. 세지 않으면 끝나지 않거나 메모리가 모자란다
+  const empties = "{" + "|".repeat(260_000) + "}";
+  test.each<[string, unknown]>([
+    ["합쳐져 사라지는 보기를 여러 번 참조", bundle(["$A ".repeat(9000)], { A: [empties] })],
+    ["빠지는 긴 글을 여러 번 참조", bundle(["$A ".repeat(9000)], { A: [":|" + "a".repeat(125_000), ":|" + "b".repeat(125_000)] })],
+    ["같은 문서를 여러 번 펼침", bundle(Array.from({ length: 5000 }, () => ({ ref: { wildcard: wid("A") }, spread: true })), { A: [empties] })],
+  ])("결과가 짧아도 일이 많으면 멈춘다: %s", (_, b) => {
+    const t = Date.now();
+    const r = toNaiPrompt(b);
+    expect(r.ok ? "ok" : r.error.code).toBe("E_BUDGET");
+    expect(Date.now() - t).toBeLessThan(10_000);
+  }, 30_000);
+  test("긴 숫자에서 가중치 표기 검사가 느려지지 않는다", () => {
+    const t = Date.now();
+    expect(codes(["(a:" + "1".repeat(200_000)])).toEqual(["W_SIZE"]);
+    expect(Date.now() - t).toBeLessThan(5000);
+    for (const s of ["(a:1)", "(a:1.25)", "(a: .5 )"]) expect(codes([s]), s).toEqual(["W_COMFY"]);
+    for (const s of ["(a:1.)", "(a:1.2.3)", "(a:b)", "a:1.2"]) expect(codes([s]), s).toEqual([]);
+  });
 });
 
 describe("경고와 오류", () => {

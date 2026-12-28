@@ -48,7 +48,8 @@ const COPY_LIMIT = 100;
 /** 어림한 확률이 이만큼까지 어긋나면 받아들인다(전체 변동 거리) */
 const ROUGH_ERROR = 0.02;
 const WORK_LIMIT = 3_000_000;
-const COMFY = /(?<!\\)\([^()]*:\s*\d*\.?\d+\s*\)|<(?:lora|lyco|hypernet):/i;
+// 숫자를 \d*\.?\d+로 쓰면 긴 숫자에서 제곱으로 느려진다
+const COMFY = /(?<!\\)\([^()]*:\s*(?:\d+(?:\.\d+)?|\.\d+)\s*\)|<(?:lora|lyco|hypernet):/i;
 
 interface Where {
   hash: string;
@@ -73,16 +74,21 @@ interface Dist {
 }
 
 class OverWork extends Error {}
+type Spend = (n: number) => void;
 
 const gcd = (a: bigint, b: bigint): bigint => {
   while (b !== 0n) [a, b] = [b, a % b];
   return a;
 };
 
-function toDist(entries: Iterable<readonly [string, bigint]>): Dist {
+/** 같은 글자를 합치면 결과가 짧아 길이로는 막히지 않으므로, 합치기 전의 가짓수와 길이만큼 작업량을 쓴다 */
+function toDist(entries: Iterable<readonly [string, bigint]>, spend: Spend): Dist {
   const weights = new Map<string, bigint>();
   let g = 0n;
-  for (const [s, w] of entries) weights.set(s, (weights.get(s) ?? 0n) + w);
+  for (const [s, w] of entries) {
+    spend(1 + (s.length >> 2));
+    weights.set(s, (weights.get(s) ?? 0n) + w);
+  }
   for (const w of weights.values()) g = gcd(w, g);
   let total = 0n;
   for (const [s, w] of weights) {
@@ -93,13 +99,13 @@ function toDist(entries: Iterable<readonly [string, bigint]>): Dist {
 }
 
 /** 되풀이 수를 limit 안에서 어림한다. 어긋남이 ROUGH_ERROR 이하인 가장 짧은 것, 없으면 limit. 어느 보기도 없애지 않는다 */
-function roughCopies(d: Dist, limit: number): Dist {
+function roughCopies(d: Dist, limit: number, spend: Spend): Dist {
   const p = [...d.weights].map(([s, w]) => [s, Number(w) / Number(d.total)] as const);
   for (let n = p.length; ; n = Math.min(limit, Math.ceil(n * 1.1))) {
     const copies = p.map(([, x]) => Math.max(1, Math.round(x * n)));
     const sum = copies.reduce((a, c) => a + c, 0);
     const error = p.reduce((a, [, x], i) => a + Math.abs(x - copies[i]! / sum), 0) / 2;
-    if (error <= ROUGH_ERROR || n >= limit) return toDist(p.map(([s], i) => [s, BigInt(copies[i]!)] as const));
+    if (error <= ROUGH_ERROR || n >= limit) return toDist(p.map(([s], i) => [s, BigInt(copies[i]!)] as const), spend);
   }
 }
 
@@ -107,7 +113,7 @@ function roughCopies(d: Dist, limit: number): Dist {
 const dropTags = (s: string, bad: string): string => (s.includes(bad) ? s.split(",").filter((t) => !t.includes(bad)).join(",") : s);
 
 /** 확률이 num/den인 분포들을 섞는다. */
-function mix(parts: readonly { num: bigint; den: bigint; dist: Dist }[]): Dist {
+function mix(parts: readonly { num: bigint; den: bigint; dist: Dist }[], spend: Spend): Dist {
   let lcm = 1n;
   const reduced = parts.map(({ num, den, dist }) => {
     const d = den * dist.total;
@@ -117,7 +123,7 @@ function mix(parts: readonly { num: bigint; den: bigint; dist: Dist }[]): Dist {
   });
   const out: [string, bigint][] = [];
   for (const p of reduced) for (const [s, w] of p.dist.weights) out.push([s, w * p.num * (lcm / p.den)]);
-  return toDist(out);
+  return toDist(out, spend);
 }
 
 /** 묶음 → NovelAI 프롬프트. 묶음은 전개할 수 있어야 한다(문법·참조·순환·깊이 오류면 그 오류를 돌려준다). */
@@ -136,7 +142,7 @@ export function toNaiPrompt(bundle: unknown, options: { rootWildcard?: string } 
 
 function convert(b: { root: string; lock: Record<string, string>; docs: Record<string, unknown> }, rootWildcard: string | null): NaiResult {
   let work = 0;
-  const spend = (n: number) => {
+  const spend: Spend = (n) => {
     if ((work += n) > WORK_LIMIT) throw new OverWork();
   };
 
@@ -210,6 +216,8 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
       if (target !== undefined) {
         out.push({ w, seq: wildcardOf(b.lock[target]!, target) });
       } else {
+        // 해석하고 나무로 만드는 일은 글자 수에 비례한다. 펼친 참조는 같은 글을 여러 번 해석한다
+        spend((it.text ?? "").length);
         const p = parse(it.text ?? "", "stored");
         if (p.ok) out.push({ w, seq: nodes(p.nodes, { hash, wildcard, item: it.id }) });
       }
@@ -244,12 +252,20 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
   const sizes = new Map<Exclude<Part, string>, number>();
   const sizeOf = (seq: Seq): number => {
     let n = 1;
-    for (const p of seq) if (typeof p !== "string") n = Math.min(CAP, n * partSize(p));
+    for (const p of seq) {
+      if (n === CAP) break;
+      if (typeof p !== "string") n = Math.min(CAP, n * partSize(p));
+    }
     return n;
   };
   const partSize = (p: Exclude<Part, string>): number => {
     let n = sizes.get(p);
     if (n !== undefined) return n;
+    // 보기마다 조합이 하나 이상이다
+    if (p.options.length >= CAP) {
+      sizes.set(p, CAP);
+      return CAP;
+    }
     const each = p.options.map((o) => sizeOf(o.seq));
     if (p.kind === "choice") {
       n = each.reduce((a, c) => a + c, 0);
@@ -278,7 +294,7 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
       const out: [string, bigint][] = [];
       spend(acc.weights.size * d.weights.size);
       for (const [a, wa] of acc.weights) for (const [c, wc] of d.weights) out.push([a + c, wa * wc]);
-      acc = toDist(out);
+      acc = toDist(out, spend);
     }
     return acc;
   };
@@ -286,7 +302,7 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
     const each = p.options.map((o) => distOfSeq(o.seq));
     if (p.kind === "choice") {
       const den = BigInt(p.cumulative[p.cumulative.length - 1]!);
-      return mix(p.options.map((o, i) => ({ num: BigInt(o.w), den, dist: each[i]! })));
+      return mix(p.options.map((o, i) => ({ num: BigInt(o.w), den, dist: each[i]! })), spend);
     }
     const found: { num: bigint; den: bigint; dist: Dist }[] = [];
     const n = p.options.length;
@@ -303,12 +319,12 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
         const next: [string, bigint][] = [];
         for (const [a, wa] of text.weights) for (const [c, wc] of each[i]!.weights) next.push([a !== "" && c !== "" ? a + p.sep + c : a + c, wa * wc]);
         used[i] = true;
-        walk(k + 1, left - w, num * w, den * left, toDist(next));
+        walk(k + 1, left - w, num * w, den * left, toDist(next, spend));
         used[i] = false;
       }
     };
     walk(0, p.options.reduce((a, o) => a + BigInt(o.w), 0n), 1n, 1n, { weights: new Map([["", 1n]]), total: 1n });
-    return mix(found);
+    return mix(found, spend);
   };
 
   // 4. 조합이 많을 때: 고정 seed로 뽑은 조합
@@ -333,7 +349,7 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
         out += sampleSeq(p.options[lo]!.seq);
       } else {
         const k = Math.min(p.options.length, p.min + Number(bounded(rng, BigInt(p.max - p.min + 1))));
-        spend(k * p.options.length);
+        spend((k + 1) * p.options.length);
         const picked = sampleWithoutReplacement(rng, p.options.map((o) => BigInt(o.w)), k).map((i) => sampleSeq(p.options[i]!.seq));
         out += picked.filter((s) => s !== "").join(p.sep);
       }
@@ -344,7 +360,7 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
   const roughDist = (seq: Seq, share: number, at: Where): Dist => {
     if (sizeOf(seq) <= share) return distOfSeq(seq);
     warn("W_SAMPLED", at);
-    return toDist(Array.from({ length: share }, () => [sampleSeq(seq), 1n] as const));
+    return toDist(Array.from({ length: share }, () => [sampleSeq(seq), 1n] as const), spend);
   };
 
   // 5. 나무 → 글자와 한 겹 구간
@@ -362,12 +378,12 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
     // 구간 안의 글자 | 는 || 짝을 어긋나게 해 뒤의 구간까지 뒤집는다. 그 태그를 빼고, 남는 것이 없는 보기는 없앤다
     const kept = [...d.weights].map(([s, w]) => [dropTags(s, "|"), w, s] as const).filter(([t, , s]) => t.trim() !== "" || s.trim() === "");
     if (kept.length === 0) return;
-    let dist = toDist(kept.map(([t, w]) => [t, w] as const));
+    let dist = toDist(kept.map(([t, w]) => [t, w] as const), spend);
     if (dist.weights.size === 1) return pushText([...dist.weights.keys()][0]!);
     const limit = Math.max(COPY_LIMIT, dist.weights.size * 2);
     if (dist.total > BigInt(limit)) {
       warn("W_WEIGHT", at);
-      dist = roughCopies(dist, limit);
+      dist = roughCopies(dist, limit, spend);
     }
     const out: string[] = [];
     for (const [s, w] of dist.weights) {
@@ -378,13 +394,15 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
   };
   const emitChoice = (p: Choice) => {
     if (partSize(p) <= NAI_COMBO_LIMIT) return pushSection(distOfPart(p), p.where);
+    spend(p.options.length);
     const share = Math.max(4, Math.floor(NAI_COMBO_LIMIT / p.options.length));
     const den = BigInt(p.cumulative[p.cumulative.length - 1]!);
-    pushSection(mix(p.options.map((o) => ({ num: BigInt(o.w), den, dist: roughDist(o.seq, share, p.where) }))), p.where);
+    pushSection(mix(p.options.map((o) => ({ num: BigInt(o.w), den, dist: roughDist(o.seq, share, p.where) })), spend), p.where);
   };
   const emitDraw = (p: Draw) => {
     if (partSize(p) <= NAI_COMBO_LIMIT) return pushSection(distOfPart(p), p.where);
     warn("W_COUNT", p.where);
+    spend(p.options.length);
     const share = Math.max(4, Math.floor(NAI_COMBO_LIMIT / p.options.length));
     const den = p.options.reduce((a, o) => a + BigInt(o.w), 0n);
     const range = BigInt(p.max - p.min + 1);
@@ -399,10 +417,10 @@ function convert(b: { root: string; lock: Record<string, string>; docs: Record<s
       const here = parts.map((x) => ({
         num: x.num * present,
         den: x.den * range,
-        dist: k === 1 || outside ? x.dist : toDist([...x.dist.weights].map(([s, w]) => [s === "" ? s : p.sep + s, w] as const)),
+        dist: k === 1 || outside ? x.dist : toDist([...x.dist.weights].map(([s, w]) => [s === "" ? s : p.sep + s, w] as const), spend),
       }));
       if (present < range) here.push({ num: range - present, den: range, dist: { weights: new Map([["", 1n]]), total: 1n } });
-      pushSection(mix(here), p.where);
+      pushSection(mix(here, spend), p.where);
     }
   };
 
