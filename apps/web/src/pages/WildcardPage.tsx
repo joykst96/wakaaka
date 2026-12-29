@@ -3,7 +3,7 @@
 
 import { isFixedDoc, type SourceRange } from "@wakaaka/core";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { getBundle, getMeta, invalidate, primeMeta, requestMeta, useMetaVersion } from "../app/cache.ts";
+import { exploreLists, getBundle, getMeta, invalidate, primeMeta, requestMeta, useMetaVersion } from "../app/cache.ts";
 import { Link, navigate, navigateBack } from "../app/router.tsx";
 import { useTabs } from "../app/tabs.tsx";
 import { keyOf, type TabKey } from "../lib/tabs.ts";
@@ -281,6 +281,7 @@ function Editor({ detail, tabKey, active, onPickVersion }: { detail: WildcardDet
     if (!id || !window.confirm(M.wildcard.confirmDelete(base.doc.name))) return;
     try {
       await api.remove(id);
+      exploreLists.clear();
       clearDraft(draftKey);
       await refreshMine();
       tabs.close(tabKey, { force: true });
@@ -563,6 +564,7 @@ function ReadOnly({ detail, mine, onPickVersion }: { detail: WildcardDetail; min
     if (!user) return needLogin();
     try {
       const r = await api.like(detail.id, !likes.liked);
+      exploreLists.clear();
       setLikes({ liked: r.liked, count: r.likes });
     } catch (e) {
       toast({ kind: "error", text: e instanceof ApiError ? e.message : String(e) });

@@ -373,6 +373,11 @@ body,
   padding: 0;
   list-style: none;
 }
+/* 새 목록이 늦을 때의 이전 카드(DESIGN 11절 "둘러보기 목록 전환") */
+.card-grid[aria-busy="true"] {
+  opacity: 0.5;
+  transition: opacity var(--transition-base);
+}
 .card {
   display: flex;
   flex-direction: column;

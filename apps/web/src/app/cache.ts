@@ -4,6 +4,7 @@
 import { expand } from "@wakaaka/core";
 import { useEffect, useSyncExternalStore } from "react";
 import { api, type Card } from "../lib/api.ts";
+import { createExploreCache } from "../lib/explorecache.ts";
 import type { BundleLike } from "../lib/preview.ts";
 
 type MetaEntry = Card | null; // null = 없음(지웠거나 남의 것이 아닌데 없는 ID)
@@ -58,6 +59,13 @@ export function primeMeta(cards: Iterable<Card>): void {
   emit();
 }
 
+/** 둘러보기 첫 쪽의 기억. 내용이나 보는 사람이 바뀌면 clear한다(invalidate가 같이 비운다) */
+export const exploreLists = createExploreCache(async (x) => {
+  const r = await api.explore({ q: x.q, cat: [...x.cat], sort: x.sort, fixed: x.fixed });
+  primeMeta(r.wildcards);
+  return r;
+});
+
 export function useMetaVersion(): number {
   return useSyncExternalStore(
     (l) => {
@@ -98,6 +106,7 @@ export async function examplesOf(id: string, version?: number): Promise<string[]
 }
 
 export function invalidate(ids?: Iterable<string>): void {
+  exploreLists.clear();
   if (ids === undefined) {
     meta.clear();
     bundles.clear();
