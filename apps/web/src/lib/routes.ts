@@ -24,7 +24,7 @@ export type External = { name: "external"; to: keyof typeof EXTERNAL };
 /** 바깥 링크 고정 목록: 태그 데이터 출처 표시(DESIGN 6절 "태그 데이터 원천") */
 export const EXTERNAL = {
   tagData: "https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr",
-  ccBySa4: "https://creativecommons.org/licenses/by-sa/4.0/deed.ko",
+  ccBy4: "https://creativecommons.org/licenses/by/4.0/deed.ko",
 } as const;
 
 export const isWildcardId = (s: string): boolean => BASE62_12.test(s);

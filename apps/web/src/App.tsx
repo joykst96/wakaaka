@@ -116,14 +116,14 @@ function Shell() {
           {page}
         </div>
       </div>
-      {/* 태그 데이터 출처 표시는 여기 한 곳(CC BY-SA 4.0, DESIGN 6절 "태그 데이터 원천", 11절 "푸터") */}
+      {/* 태그 데이터 출처 표시는 여기 한 곳(CC BY 4.0, DESIGN 6절 "태그 데이터 원천", 11절 "푸터") */}
       <footer className="app-footer">
         {M.app.tagCredit(
           <a href={hrefOf({ name: "external", to: "tagData" })} target="_blank" rel="noopener noreferrer">
             mengod-hf/danbooru-tags-kr
           </a>,
-          <a href={hrefOf({ name: "external", to: "ccBySa4" })} target="_blank" rel="noopener noreferrer">
-            CC BY-SA 4.0
+          <a href={hrefOf({ name: "external", to: "ccBy4" })} target="_blank" rel="noopener noreferrer">
+            CC BY 4.0
           </a>,
         )}
       </footer>

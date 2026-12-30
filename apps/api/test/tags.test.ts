@@ -238,6 +238,8 @@ describe("이름 조회 (표기 lint, 태그 정보 호버)", () => {
 const NEW_CSV = process.env.WAKAAKA_TAGS_CSV ?? fileURLToPath(new URL("../../../data/danbooru-tags-kr-2026-11-04.csv", import.meta.url));
 // 2026-11-10부터 키워드 표기가 `<키워드> a, b.`로 바뀐 통합본. 없으면 건너뛴다
 const NEW_CSV_1110 = fileURLToPath(new URL("../../../data/danbooru-tags-kr-2026-11-10.csv", import.meta.url));
+// 2026-12-25 통합본: 표기는 11-10과 같고 행과 키워드가 늘었다. 없으면 건너뛴다
+const NEW_CSV_1225 = fileURLToPath(new URL("../../../data/danbooru-tags-kr-2026-12-25.csv", import.meta.url));
 const OLD_CSV = fileURLToPath(new URL("../../../../danbooru-tag/danbooru-tags.csv", import.meta.url));
 
 describe("헤더 없는 형식 가져오기", () => {
@@ -321,6 +323,30 @@ describe.runIf(existsSync(NEW_CSV_1110))("실제 새 CSV(mengod-hf) 2026-11-10: 
     expect((await names("여자 1명"))[0]).toBe("1girl");
     expect((await suggest("여성 한명")).body.tags[0]).toMatchObject({ name: "1girl", body: "여성 캐릭터가 한 명 등장함.", keywords: ["인원", "여자 1명", "여성 한명"] });
     expect((await names("^_^"))[0]).toBe("^_^");
+
+    expect(await compareKoreanWithReference()).toBeGreaterThan(150);
+  });
+});
+
+describe.runIf(existsSync(NEW_CSV_1225))("실제 새 CSV(mengod-hf) 2026-12-25", () => {
+  it("행 수, 분류, 키워드, 검색", { timeout: 300_000 }, async () => {
+    const r = await importTags(env.db, { fileName: "danbooru-tags-kr-2026-12-25.csv", bytes: readFileSync(NEW_CSV_1225) });
+    expect(r.rows).toBe(186_006);
+    expect(r.stats).toMatchObject({ rows: 186_006, extraColumnRows: 0, withKeywords: 185_973, withOtherNames: 0, keywordRows: 1_439_523 });
+    const cats = await sql<{ category: number; n: string }>`select category, count(*) n from tag group by 1 order by 1`.execute(env.db);
+    expect(cats.rows.map((x) => [x.category, Number(x.n)])).toEqual([[0, 37_981], [1, 49_871], [3, 18_337], [4, 79_202], [5, 615]]);
+    const marks = await sql<{ n: string }>`select count(*) n from tag where body like '%<키워드>%' or body like '%키워드:%'`.execute(env.db);
+    expect(Number(marks.rows[0]!.n)).toBe(0);
+    expect((await names("long h"))[0]).toBe("long_hair");
+    expect((await names("긴 머리"))[0]).toBe("long_hair");
+    expect((await names("교복"))[0]).toBe("school_uniform");
+    expect((await names("학생복"))[0]).toBe("school_uniform");
+    expect((await names("웃는 눈"))[0]).toBe("^_^");
+    expect((await names("로딩"))[0]).toBe("loading_(verjuice)");
+    expect((await names("c.c."))[0]).toBe("c.c.");
+    expect((await suggest("여성 한명")).body.tags[0]).toMatchObject({ name: "1girl", body: "여성 캐릭터가 한 명 등장함.", keywords: ["인원", "여자 1명", "여성 한명"] });
+    // 11-10에는 없던 태그
+    expect((await suggest("duo")).body.tags[0]).toMatchObject({ name: "duo", category: 0, keywords: ["듀오", "두 캐릭터", "캐릭터 2명", "두 인물", "duo"] });
 
     expect(await compareKoreanWithReference()).toBeGreaterThan(150);
   });

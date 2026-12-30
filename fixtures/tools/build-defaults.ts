@@ -210,10 +210,15 @@ export function buildDefaults(csvText: string, sourceLabel: string): DefaultsRes
   return { examples: { format: "wakaaka-examples/1", owner: OWNER, wildcards }, summary, rows: csv.records.length, used, skippedGeneral };
 }
 
-/** 출처 표시. 헤더 없는 형식은 mengod-hf 데이터셋(CC BY-SA 4.0)이라 이름과 라이선스를 적는다 */
+/** 받을 때 CC BY-SA 4.0이던 mengod-hf 판(2026-11-04, 2026-11-10)의 SHA-256 앞 12자. 2026-12-25판부터 CC BY 4.0이다 */
+const BY_SA_EDITIONS = ["6159f20490ec", "5fc8783bc625"];
+
+/** 출처 표시. 헤더 없는 형식은 mengod-hf 데이터셋이라 이름과 그 판의 라이선스를 적는다 */
 export function sourceLabelFor(fileName: string, sha256: string, headerless: boolean): string {
-  const sha = `sha256 ${sha256.slice(0, 12)}`;
-  return headerless ? `Hugging Face mengod-hf/danbooru-tags-kr (${sha}), 한국어 설명 CC BY-SA 4.0` : `${fileName} (${sha})`;
+  const short = sha256.slice(0, 12);
+  const sha = `sha256 ${short}`;
+  const license = BY_SA_EDITIONS.includes(short) ? "CC BY-SA 4.0" : "CC BY 4.0";
+  return headerless ? `Hugging Face mengod-hf/danbooru-tags-kr (${sha}), 한국어 설명 ${license}` : `${fileName} (${sha})`;
 }
 
 // Node 22에는 import.meta.main이 없다

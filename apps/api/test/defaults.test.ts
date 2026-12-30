@@ -117,8 +117,9 @@ describe("헤더 없는 형식(mengod-hf)의 묶는 규칙 (합성 CSV)", () => 
     expect(m.get("캐릭터 1")!.doc.items.map((i) => i.text)).toEqual(["monk 1 \\(sekaiju\\)"]);
   });
 
-  it("출처 표시에 데이터셋 이름과 라이선스", () => {
+  it("출처 표시에 데이터셋 이름과 그 판의 라이선스", () => {
     expect(sourceLabelFor("danbooru-tags.csv", "6159f20490ecdcd9", true)).toBe("Hugging Face mengod-hf/danbooru-tags-kr (sha256 6159f20490ec), 한국어 설명 CC BY-SA 4.0");
+    expect(sourceLabelFor("danbooru-tags.csv", "ae85eb2d63a69cff", true)).toBe("Hugging Face mengod-hf/danbooru-tags-kr (sha256 ae85eb2d63a6), 한국어 설명 CC BY 4.0");
     expect(sourceLabelFor("danbooru-tags.csv", "775b0abbad1fe75c", false)).toBe("danbooru-tags.csv (sha256 775b0abbad1f)");
   });
 });
