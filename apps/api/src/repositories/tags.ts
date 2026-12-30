@@ -25,15 +25,83 @@ export async function lastImport(db: Db) {
   return db.selectFrom("tag_import").selectAll().orderBy("id", "desc").limit(1).executeTakeFirst();
 }
 
-export async function truncateTags(db: Db): Promise<void> {
-  await sql`truncate tag_alias, tag_keyword, tag`.execute(db);
+/**
+ * 가져오기는 새 표(`tag_next`, `tag_keyword_next`)에 넣고 마지막에 이름을 바꾼다(DESIGN 6절). 아래 함수들은 모두 한 트랜잭션에서 차례로 부른다.
+ * `TRUNCATE`는 커밋까지 읽기도 막아 자동완성이 95초 멈췄고, `DELETE`는 막지 않지만 죽은 행으로 표가 1.7배가 되고 3.5배 오래 걸린다(NOTES 2026-12-30).
+ */
+const NEXT = "_next";
+const SWAPPED = ["tag", "tag_keyword"] as const;
+
+/** 색인 없는 빈 새 표를 만든다. 동시에 도는 다른 가져오기는 이 트랜잭션이 끝날 때까지 기다린다(열쇠는 이 스키마의 tag_import) */
+export async function createNextTags(tx: Db): Promise<void> {
+  await sql`select pg_advisory_xact_lock('tag_import'::regclass::oid::bigint)`.execute(tx);
+  for (const t of SWAPPED) await sql`create table ${sql.id(t + NEXT)} (like ${sql.id(t)} including all excluding indexes)`.execute(tx);
 }
 
-/** 한 묶음을 넣고 이름 → id */
-export async function insertTags(db: Db, rows: readonly TagInsert[]): Promise<Map<string, number>> {
+/** 다 넣은 새 표에 지금 표와 같은 기본 키·유일 제약·색인·FK를 만들고 통계를 낸다. 정의를 카탈로그에서 읽으므로 마이그레이션이 색인을 바꿔도 따라간다 */
+export async function indexNextTags(tx: Db): Promise<void> {
+  for (const t of SWAPPED) {
+    const defs = await sql<{ name: string; constraint: string | null; index: string }>`
+      select i.relname as name, pg_get_constraintdef(c.oid) as constraint, pg_get_indexdef(i.oid) as index
+      from pg_index x join pg_class i on i.oid = x.indexrelid
+      left join pg_constraint c on c.conindid = i.oid and c.conrelid = x.indrelid and c.contype in ('p', 'u')
+      where x.indrelid = ${t}::regclass order by i.relname`.execute(tx);
+    for (const d of defs.rows) {
+      const [table, name] = [sql.id(t + NEXT), sql.id(d.name + NEXT)];
+      if (d.constraint !== null) await sql`alter table ${table} add constraint ${name} ${sql.raw(d.constraint)}`.execute(tx);
+      else {
+        // "CREATE [UNIQUE] INDEX 이름 ON 표 USING …"에서 이름과 표만 바꾼다
+        const unique = d.index.startsWith("CREATE UNIQUE ") ? sql`unique` : sql``;
+        await sql`create ${unique} index ${name} on ${table} ${sql.raw(d.index.slice(d.index.indexOf(" USING ")))}`.execute(tx);
+      }
+    }
+  }
+  await sql`alter table tag_keyword_next add constraint tag_keyword_tag_id_fkey foreign key (tag_id) references tag_next (id) on delete cascade`.execute(tx);
+  for (const t of SWAPPED) await sql`analyze ${sql.id(t + NEXT)}`.execute(tx);
+}
+
+/** 교체용 잠금을 한 번에 기다리는 시간. 기다리는 동안 새 자동완성 요청이 그 뒤에 줄을 서므로 짧게 둔다 */
+const SWAP_LOCK_MS = 500;
+const SWAP_RETRY_MS = 1000;
+/** 백업(pg_dump)처럼 표를 오래 읽는 연결이 끝나기를 기다리는 횟수. 넘으면 가져오기가 실패하고 옛 데이터가 남는다 */
+const SWAP_TRIES = 200;
+
+/** 옛 표를 버리고 새 표를 그 이름으로 바꾼다. 여기서 커밋까지만 읽기가 기다린다. 트랜잭션의 마지막에 부른다 */
+export async function swapNextTags(tx: Db): Promise<void> {
+  for (let i = 1; ; i++) {
+    await sql`savepoint swap_tags`.execute(tx);
+    try {
+      await sql`set local lock_timeout = ${sql.lit(SWAP_LOCK_MS)}`.execute(tx);
+      await sql`lock table tag_alias, tag_keyword, tag in access exclusive mode`.execute(tx); // 자동완성 질의가 잠그는 순서(tag_keyword, tag)와 같게
+      break;
+    } catch (e) {
+      if ((e as { code?: string }).code !== "55P03" || i >= SWAP_TRIES) throw e;
+      await sql`rollback to savepoint swap_tags`.execute(tx); // lock_timeout도 되돌린다
+      await new Promise((ok) => setTimeout(ok, SWAP_RETRY_MS));
+    }
+  }
+  await sql`set local lock_timeout to default`.execute(tx);
+  // tag_alias는 비어 있는 표라(DESIGN 6절) 갈지 않고 비운 뒤 FK만 새 tag로 옮긴다
+  await sql`truncate tag_alias`.execute(tx);
+  await sql`alter table tag_alias drop constraint tag_alias_tag_id_fkey`.execute(tx);
+  await sql`drop table tag_keyword, tag`.execute(tx);
+  // 표, 색인(제약 이름도 같이 바뀐다), id 시퀀스
+  const r = await sql<{ relname: string; relkind: string }>`
+    select relname, relkind from pg_class where relnamespace = (select relnamespace from pg_class where oid = 'tag_next'::regclass)
+    and (oid in ('tag_next'::regclass, 'tag_keyword_next'::regclass)
+         or oid in (select indexrelid from pg_index where indrelid in ('tag_next'::regclass, 'tag_keyword_next'::regclass)))`.execute(tx);
+  await sql`alter sequence tag_next_id_seq rename to tag_id_seq`.execute(tx);
+  for (const { relname, relkind } of r.rows) {
+    await sql`alter ${relkind === "i" ? sql`index` : sql`table`} ${sql.id(relname)} rename to ${sql.id(relname.slice(0, -NEXT.length))}`.execute(tx);
+  }
+  await sql`alter table tag_alias add constraint tag_alias_tag_id_fkey foreign key (tag_id) references tag (id) on delete cascade`.execute(tx);
+}
+
+/** 한 묶음을 새 표에 넣고 이름 → id */
+export async function insertNextTags(tx: Db, rows: readonly TagInsert[]): Promise<Map<string, number>> {
   const col = <T>(f: (r: TagInsert) => T) => rows.map(f);
   const r = await sql<{ id: number; name: string }>`
-    insert into tag (name, category, post_count, description, body, keywords, other_names, major_category, minor_category, name_key, ko_text)
+    insert into tag_next (name, category, post_count, description, body, keywords, other_names, major_category, minor_category, name_key, ko_text)
     select name, category, post_count, description, body, string_to_array(keywords, ${US}), string_to_array(other_names, ${US}),
            major_category, minor_category, name_key, ko_text
     from unnest(${col((x) => x.name)}::text[], ${col((x) => x.category)}::smallint[], ${col((x) => x.postCount)}::int[],
@@ -41,17 +109,17 @@ export async function insertTags(db: Db, rows: readonly TagInsert[]): Promise<Ma
                 ${col((x) => x.otherNames.join(US))}::text[], ${col((x) => x.majorCategory)}::text[], ${col((x) => x.minorCategory)}::text[],
                 ${col((x) => x.nameKey)}::text[], ${col((x) => x.koText)}::text[])
          as t(name, category, post_count, description, body, keywords, other_names, major_category, minor_category, name_key, ko_text)
-    returning id, name`.execute(db);
+    returning id, name`.execute(tx);
   return new Map(r.rows.map((x) => [x.name, x.id]));
 }
 
 /** postCount는 그 태그의 post_count(한국어 자동완성이 키워드 색인만 읽고 고르게, 마이그레이션 0006) */
-export async function insertKeywords(db: Db, rows: ReadonlyArray<{ tagId: number; key: string; kind: number; postCount: number }>): Promise<void> {
+export async function insertNextKeywords(tx: Db, rows: ReadonlyArray<{ tagId: number; key: string; kind: number; postCount: number }>): Promise<void> {
   if (rows.length === 0) return;
   await sql`
-    insert into tag_keyword (tag_id, key, kind, post_count)
+    insert into tag_keyword_next (tag_id, key, kind, post_count)
     select * from unnest(${rows.map((x) => x.tagId)}::int[], ${rows.map((x) => x.key)}::text[], ${rows.map((x) => x.kind)}::smallint[],
-                         ${rows.map((x) => x.postCount)}::int[])`.execute(db);
+                         ${rows.map((x) => x.postCount)}::int[])`.execute(tx);
 }
 
 export async function insertImport(db: Db, x: { fileName: string; sha256: string; size: number; rows: number; columns: string[]; stats: Record<string, number> }) {
@@ -62,10 +130,9 @@ export async function insertImport(db: Db, x: { fileName: string; sha256: string
     .executeTakeFirstOrThrow();
 }
 
-/** 가져오기 커밋 뒤. tag_keyword는 vacuum까지 해서 한국어 자동완성이 색인만 읽게 한다(가시성 맵이 없으면 행마다 표를 다시 읽는다) */
-export async function analyzeTags(db: Db): Promise<void> {
-  await sql`analyze tag`.execute(db);
-  await sql`vacuum (analyze) tag_keyword`.execute(db);
+/** 가져오기 커밋 뒤. tag_keyword를 vacuum해서 한국어 자동완성이 색인만 읽게 한다(가시성 맵이 없으면 행마다 표를 다시 읽는다). 통계는 indexNextTags가 냈다 */
+export async function vacuumTags(db: Db): Promise<void> {
+  await sql`vacuum tag_keyword`.execute(db);
 }
 
 export interface SuggestRow {

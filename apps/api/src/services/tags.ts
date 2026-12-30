@@ -26,7 +26,7 @@ export interface ImportResult {
 }
 
 /**
- * CSV 바이트를 태그 표에 넣는다. 다시 돌려도 된다: 한 트랜잭션에서 비우고 새로 넣는다.
+ * CSV 바이트를 태그 표에 넣는다. 다시 돌려도 된다: 한 트랜잭션에서 새 표에 넣고 마지막에 옛 표와 바꾼다. 그동안 읽는 쪽은 기다리지 않고 옛 데이터를 본다.
  * 파일 SHA-256이 마지막 가져오기와 같으면 force가 아닐 때 건너뛴다.
  */
 export async function importTags(db: Db, x: { fileName: string; bytes: Uint8Array; force?: boolean }): Promise<ImportResult> {
@@ -45,20 +45,22 @@ export async function importTags(db: Db, x: { fileName: string; bytes: Uint8Arra
     keywordRows: 0,
   };
   await db.transaction().execute(async (tx) => {
-    await repo.truncateTags(tx);
+    await repo.createNextTags(tx);
     for (let i = 0; i < csv.records.length; i += BATCH) {
       const chunk = csv.records.slice(i, i + BATCH);
-      const ids = await repo.insertTags(
+      const ids = await repo.insertNextTags(
         tx,
         chunk.map((r) => ({ ...r, nameKey: nameKey(r.name), koText: koText(r) })),
       );
       const kws = chunk.flatMap((r) => keywordRows(r).map((k) => ({ tagId: ids.get(r.name)!, postCount: r.postCount, ...k })));
       stats.keywordRows += kws.length;
-      for (let j = 0; j < kws.length; j += BATCH) await repo.insertKeywords(tx, kws.slice(j, j + BATCH));
+      for (let j = 0; j < kws.length; j += BATCH) await repo.insertNextKeywords(tx, kws.slice(j, j + BATCH));
     }
+    await repo.indexNextTags(tx);
     await repo.insertImport(tx, { fileName: x.fileName, sha256, size: x.bytes.length, rows: csv.records.length, columns: csv.header, stats });
+    await repo.swapNextTags(tx);
   });
-  await repo.analyzeTags(db);
+  await repo.vacuumTags(db);
   return { skipped: false, sha256, rows: csv.records.length, columns: csv.header, unknownColumns: csv.unknownColumns, stats };
 }
 
