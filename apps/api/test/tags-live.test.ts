@@ -97,6 +97,22 @@ describe("가져오는 동안의 자동완성", () => {
     await expectNew();
   });
 
+  it("영어 설명 파일만 바뀌어도 커밋 전에는 옛 설명을 바로 돌려준다", async () => {
+    const put = (en: string) => importTags(env.db, { fileName: "tags.csv", bytes: new TextEncoder().encode("name,category,post_count\ncat,0,1\n"), english: new TextEncoder().encode(`tag,definition_en\ncat,${en}\n`) });
+    const bodyEn = async () => (await anon.post("/api/tags/lookup", { names: ["cat"] })).body.tags.cat.bodyEn;
+    await put("Old.");
+    let importing!: ReturnType<typeof put>;
+    await env.db.transaction().execute(async (tx) => {
+      await sql`lock table tag_import in share mode`.execute(tx);
+      importing = put("New.");
+      importing.catch(() => {}); // 아래 await에서 본다
+      await waitForLock("tag_import", tx);
+      expect(await bodyEn()).toBe("Old.");
+    });
+    expect((await importing).skipped).toBe(false);
+    expect(await bodyEn()).toBe("New.");
+  });
+
   it("다 넣은 뒤 실패하면 옛 결과가 남고, 다시 가져올 수 있다", async () => {
     await sql`alter table tag_import add constraint no_more check (id < 0) not valid`.execute(env.db);
     await expect(load(NEW)).rejects.toThrow(/no_more/);

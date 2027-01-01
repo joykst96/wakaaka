@@ -100,6 +100,7 @@ Docker 이미지 하나(API + 빌드한 웹)와 Postgres를 docker compose로 �
 - 태그 자동완성과 기본 와일드카드는 Danbooru 태그에 한국어 설명을 붙인 CSV로 만든다. 자동완성에 쓰는 것은 Hugging Face [mengod-hf/danbooru-tags-kr](https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr)의 `danbooru-tags-kr-2026-12-25.csv`(리비전 `79298bee`, SHA-256 `ae85eb2d…`)다. 기본 와일드카드는 그 전 판 `danbooru-tags-kr-2026-11-04.csv`(리비전 `e9092b08`, SHA-256 `6159f204…`)로 만든 것이다. 이 CSV는 저장소에 넣지 않는다. 받아서 `data/`(git 무시)에 둔다.
   - 라이선스: 2026-12-25판의 데이터셋과 한국어 설명은 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이다. 출처(저장소 이름과 주소)와 바꾼 점을 밝히고, 데이터셋 [LICENSE](https://huggingface.co/datasets/mengod-hf/danbooru-tags-kr/blob/79298beee9249a1ff90b4edd596822042d0b991a/LICENSE)에 적힌 상위 자료 고지를 유지해야 한다. 상위 자료는 Danbooru 태그 데이터(PYU224/tagdb-updater, MIT)와 NyanTong의 한국어 태그 CSV(허락을 받아 배포)다. 기본 와일드카드를 만든 2026-11-04판은 받을 때 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)이었다. 사이트에서는 푸터에 출처를 적는다.
   - 바꾼 점: 태그 이름의 공백을 Danbooru 표기(밑줄)로 되돌리고, 설명에서 분류 표시와 키워드를 떼어 따로 쓴다. 기본 와일드카드는 이 데이터의 분류로 태그를 묶은 것이다.
+  - 영어 화면의 태그 설명은 2026-12-25판의 한국어 설명을 영어로 기계 번역한 CSV(185,981개, SHA-256 `d50f6df1…`)에서 온다. 번역하면서 분류와 키워드를 떼고 태그 25개를 뺐다. 이 파일도 저장소에 없고, 없어도 가져오기는 된다.
   - 전에 쓰던 별도 프로젝트 `danbooru-tag`의 `danbooru-tags.csv`(헤더 있는 형식)도 그대로 읽을 수 있다.
 - `fixtures/materials/`에는 테스트용으로 옛 `danbooru-tags.csv`의 일부 태그(709줄)만 들어 있다. 출처는 [fixtures/materials/SOURCE.md](fixtures/materials/SOURCE.md).
 - `apps/web/src/design-tokens/`는 같은 작성자의 `joykst96/design-tokens` 복사본이다.

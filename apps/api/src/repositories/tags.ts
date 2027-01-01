@@ -16,6 +16,8 @@ export interface TagInsert {
   minorCategory: string | null;
   nameKey: string;
   koText: string;
+  /** 영어 설명. 없으면 빈 글 */
+  bodyEn: string;
 }
 
 /** 배열 안의 배열은 unnest가 펼쳐 버리므로 U+001F로 이어 보낸다. 가져오기가 C0 제어문자를 거부하므로 겹치지 않는다 */
@@ -101,14 +103,14 @@ export async function swapNextTags(tx: Db): Promise<void> {
 export async function insertNextTags(tx: Db, rows: readonly TagInsert[]): Promise<Map<string, number>> {
   const col = <T>(f: (r: TagInsert) => T) => rows.map(f);
   const r = await sql<{ id: number; name: string }>`
-    insert into tag_next (name, category, post_count, description, body, keywords, other_names, major_category, minor_category, name_key, ko_text)
+    insert into tag_next (name, category, post_count, description, body, keywords, other_names, major_category, minor_category, name_key, ko_text, body_en)
     select name, category, post_count, description, body, string_to_array(keywords, ${US}), string_to_array(other_names, ${US}),
-           major_category, minor_category, name_key, ko_text
+           major_category, minor_category, name_key, ko_text, body_en
     from unnest(${col((x) => x.name)}::text[], ${col((x) => x.category)}::smallint[], ${col((x) => x.postCount)}::int[],
                 ${col((x) => x.description)}::text[], ${col((x) => x.body)}::text[], ${col((x) => x.keywords.join(US))}::text[],
                 ${col((x) => x.otherNames.join(US))}::text[], ${col((x) => x.majorCategory)}::text[], ${col((x) => x.minorCategory)}::text[],
-                ${col((x) => x.nameKey)}::text[], ${col((x) => x.koText)}::text[])
-         as t(name, category, post_count, description, body, keywords, other_names, major_category, minor_category, name_key, ko_text)
+                ${col((x) => x.nameKey)}::text[], ${col((x) => x.koText)}::text[], ${col((x) => x.bodyEn)}::text[])
+         as t(name, category, post_count, description, body, keywords, other_names, major_category, minor_category, name_key, ko_text, body_en)
     returning id, name`.execute(tx);
   return new Map(r.rows.map((x) => [x.name, x.id]));
 }
@@ -122,10 +124,10 @@ export async function insertNextKeywords(tx: Db, rows: ReadonlyArray<{ tagId: nu
                          ${rows.map((x) => x.postCount)}::int[])`.execute(tx);
 }
 
-export async function insertImport(db: Db, x: { fileName: string; sha256: string; size: number; rows: number; columns: string[]; stats: Record<string, number> }) {
+export async function insertImport(db: Db, x: { fileName: string; sha256: string; enSha256: string | null; size: number; rows: number; columns: string[]; stats: Record<string, number> }) {
   return db
     .insertInto("tag_import")
-    .values({ file_name: x.fileName, file_sha256: x.sha256, file_size: x.size, row_count: x.rows, columns: x.columns, stats: JSON.stringify(x.stats) })
+    .values({ file_name: x.fileName, file_sha256: x.sha256, en_sha256: x.enSha256, file_size: x.size, row_count: x.rows, columns: x.columns, stats: JSON.stringify(x.stats) })
     .returning(["id", "imported_at"])
     .executeTakeFirstOrThrow();
 }
@@ -140,10 +142,12 @@ export interface SuggestRow {
   category: number;
   post_count: number;
   body: string;
+  body_en: string;
   keywords: string[];
 }
 
-const COLS = sql`t.name, t.category, t.post_count, left(t.body, ${200}) as body, t.keywords`;
+/** 같은 뜻이면 영어가 한국어보다 두 배쯤 길어서 두 배까지 보낸다 */
+const COLS = sql`t.name, t.category, t.post_count, left(t.body, ${200}) as body, left(t.body_en, ${400}) as body_en, t.keywords`;
 
 /**
  * 영문 접두 일치를 post_count 순으로. fenced면 먼저 접두 색인으로 후보를 다 고른 뒤 정렬한다(`offset 0`이 하위 질의를 펼치지 못하게 막는다).

@@ -165,4 +165,10 @@ describe("태그 정보 호버: 조각 → 이름, 자리의 조각 (DESIGN 11�
     });
     expect(tagInfoLines({ name: "x", category: 9, postCount: 1, body: "english only", keywords: [] })).toEqual({ title: "x", sub: "9 · 1", body: null, keywords: null });
   });
+  it("상자 줄, 영어 화면: 영어 설명이 있으면 그것만, 없으면 한국어 화면과 같다", () => {
+    const t = { name: "long_hair", category: 0, postCount: 10, body: "긴 머리", bodyEn: "Long hair.", keywords: ["장발"] };
+    expect(tagInfoLines(t, "en")).toEqual({ title: "long_hair", sub: "general · 10", body: "Long hair.", keywords: null });
+    expect(tagInfoLines({ ...t, bodyEn: "" }, "en")).toEqual(tagInfoLines(t, "ko"));
+    expect(tagInfoLines(t, "ko")).toMatchObject({ body: "긴 머리", keywords: "키워드: 장발" });
+  });
 });

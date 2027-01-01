@@ -57,7 +57,7 @@ describe("가져오기", () => {
   it("넣은 행, 키워드·별명 배열, 데이터 버전", async () => {
     const r = await load();
     expect(r).toMatchObject({ skipped: false, rows: 15, columns: ["name", "category", "post_count", "description"] });
-    expect(r.stats).toEqual({ rows: 15, extraColumnRows: 3, withKeywords: 12, withOtherNames: 1, keywordRows: expect.any(Number) });
+    expect(r.stats).toEqual({ rows: 15, extraColumnRows: 3, withKeywords: 12, withOtherNames: 1, withEnglish: 0, keywordRows: expect.any(Number) });
     const tag = await env.db.selectFrom("tag").selectAll().where("name", "=", "hatsune_miku").executeTakeFirstOrThrow();
     expect(tag).toMatchObject({ category: 4, post_count: 1300, body: "보컬로이드 캐릭터.", keywords: ["하츠네 미쿠", "미쿠"], other_names: [], major_category: null, name_key: "hatsunemiku", is_deprecated: false });
     const empty = await env.db.selectFrom("tag").select(["keywords", "other_names", "description", "body"]).where("name", "=", "dintoge").executeTakeFirstOrThrow();
@@ -106,6 +106,48 @@ describe("가져오기", () => {
   });
 });
 
+describe("영어 설명", () => {
+  const en = (lines: string[]) => enc(["tag,category,post_count,definition_en,source,unsure", ...lines].join("\n") + "\n");
+  const EN = en(['long_hair,0,1,"Hair past the shoulders, long.",rule,0', "cat,0,1,A cat.,rule,0", "not_in_ko,0,1,Nothing.,rule,0"]);
+  const both = (english?: Uint8Array, force = false) => importTags(env.db, { fileName: "tags.csv", bytes: csv(BASE), english, force });
+  const bodies = async () => {
+    const r = await anon.post("/api/tags/lookup", { names: ["long_hair", "cat", "cat_ears", "not_in_ko"] });
+    return Object.fromEntries(Object.entries(r.body.tags as Record<string, { bodyEn: string }>).map(([k, v]) => [k, v.bodyEn]));
+  };
+
+  it("태그 이름으로 짝지어 넣고, 없는 태그는 빈 글, 한국어 CSV에 없는 이름은 버린다", async () => {
+    const r = await both(EN);
+    expect(r.stats).toMatchObject({ rows: 15, withEnglish: 2 });
+    expect(await bodies()).toEqual({ cat: "A cat.", cat_ears: "", long_hair: "Hair past the shoulders, long." });
+    expect((await suggest("장발")).body.tags[0]).toEqual({ name: "long_hair", category: 0, postCount: 5000, body: "어깨를 넘는 긴 머리카락.", bodyEn: "Hair past the shoulders, long.", keywords: ["긴머리", "장발"] });
+    expect(await names("shoulders")).toEqual([]); // 영어 설명으로는 찾지 않는다
+  });
+
+  it("건너뛰기는 두 파일이 모두 같을 때만: 영어 파일을 더하거나 바꾸거나 빼면 다시 넣는다", async () => {
+    await load();
+    expect((await both(EN)).skipped).toBe(false);
+    expect((await both(EN)).skipped).toBe(true);
+    expect((await both(en(["cat,0,1,Feline.,rule,0"]))).skipped).toBe(false);
+    expect(await bodies()).toEqual({ cat: "Feline.", cat_ears: "", long_hair: "" });
+    expect((await both()).skipped).toBe(false);
+    expect((await both()).skipped).toBe(true);
+    expect(await bodies()).toEqual({ cat: "", cat_ears: "", long_hair: "" });
+  });
+
+  it("영어 CSV가 틀리면 아무것도 바꾸지 않는다", async () => {
+    await both(EN);
+    await expect(both(csv(BASE))).rejects.toThrow(/missing column tag/);
+    await expect(both(en(["cat,0,1,a,rule,0", "cat,0,1,b,rule,0"]))).rejects.toThrow(/line 3: duplicate tag name cat/);
+    expect((await bodies()).cat).toBe("A cat.");
+    expect(await env.db.selectFrom("tag_import").select("id").execute()).toHaveLength(1);
+  });
+
+  it("영어 설명은 400자까지 보낸다", async () => {
+    await both(en([`cat,0,1,${"x".repeat(500)},rule,0`]));
+    expect((await bodies()).cat).toBe("x".repeat(400));
+  });
+});
+
 describe("자동완성: 영문", () => {
   beforeEach(async () => {
     await load();
@@ -136,7 +178,7 @@ describe("자동완성: 영문", () => {
 
   it("응답 모양과 개수 상한", async () => {
     const r = await suggest("long");
-    expect(r.body.tags[0]).toEqual({ name: "long_hair", category: 0, postCount: 5000, body: "어깨를 넘는 긴 머리카락.", keywords: ["긴머리", "장발"] });
+    expect(r.body.tags[0]).toEqual({ name: "long_hair", category: 0, postCount: 5000, body: "어깨를 넘는 긴 머리카락.", bodyEn: "", keywords: ["긴머리", "장발"] });
     expect(r.headers.get("cache-control")).toBe("public, max-age=300");
     expect(r.headers.get("content-type")).toBe("application/json; charset=utf-8");
     await load(Array.from({ length: 30 }, (_, i) => `tag_${i},0,${100 + i},`), true);
@@ -221,7 +263,7 @@ describe("이름 조회 (표기 lint, 태그 정보 호버)", () => {
   it("__proto__ 이름, 개수·크기 상한, 스키마, SQL 문자열", async () => {
     await load(["__proto__,0,1,", "constructor,0,2,"], true);
     const r = await anon.post("/api/tags/lookup", { names: ["__proto__", "constructor"] });
-    expect(r.text).toBe('{"tags":{"__proto__":{"category":0,"postCount":1,"body":"","keywords":[]},"constructor":{"category":0,"postCount":2,"body":"","keywords":[]}}}');
+    expect(r.text).toBe('{"tags":{"__proto__":{"category":0,"postCount":1,"body":"","bodyEn":"","keywords":[]},"constructor":{"category":0,"postCount":2,"body":"","bodyEn":"","keywords":[]}}}');
     expect(({} as Record<string, unknown>).category).toBeUndefined();
     expect((await anon.post("/api/tags/lookup", { names: Array(201).fill("a") })).status).toBe(400);
     expect((await anon.post("/api/tags/lookup", { names: [""] })).status).toBe(400);
@@ -240,6 +282,8 @@ const NEW_CSV = process.env.WAKAAKA_TAGS_CSV ?? fileURLToPath(new URL("../../../
 const NEW_CSV_1110 = fileURLToPath(new URL("../../../data/danbooru-tags-kr-2026-11-10.csv", import.meta.url));
 // 2026-12-25 통합본: 표기는 11-10과 같고 행과 키워드가 늘었다. 없으면 건너뛴다
 const NEW_CSV_1225 = fileURLToPath(new URL("../../../data/danbooru-tags-kr-2026-12-25.csv", import.meta.url));
+// 12-25판을 번역한 영어 설명. 있으면 12-25판 테스트에서 같이 넣는다
+const EN_CSV_1225 = fileURLToPath(new URL("../../../data/danbooru-tags-en-2026-12-25.csv", import.meta.url));
 const OLD_CSV = fileURLToPath(new URL("../../../../danbooru-tag/danbooru-tags.csv", import.meta.url));
 
 describe("헤더 없는 형식 가져오기", () => {
@@ -253,7 +297,7 @@ describe("헤더 없는 형식 가져오기", () => {
     expect(r).toMatchObject({ skipped: false, rows: 3, columns: ["name", "category", "post_count", "description"], stats: { rows: 3, extraColumnRows: 0, withKeywords: 3, withOtherNames: 0 } });
     expect(await names("교복")).toEqual(["school_uniform", "serafuku"]);
     expect(await names("long h")).toEqual(["long_hair"]);
-    expect((await suggest("장발")).body.tags[0]).toEqual({ name: "long_hair", category: 0, postCount: 900, body: "긴 머리.", keywords: ["헤어스타일", "긴 머리", "장발"] });
+    expect((await suggest("장발")).body.tags[0]).toEqual({ name: "long_hair", category: 0, postCount: 900, body: "긴 머리.", bodyEn: "", keywords: ["헤어스타일", "긴 머리", "장발"] });
   });
   it("새 키워드 표기(2026-11-10부터)도 키워드로 읽어 한국어 검색에 쓴다", async () => {
     const lines = [
@@ -263,7 +307,7 @@ describe("헤더 없는 형식 가져오기", () => {
     const r = await importTags(env.db, { fileName: "kr.csv", bytes: enc(lines.join("\n") + "\n") });
     expect(r.stats).toMatchObject({ rows: 2, withKeywords: 2 });
     expect(await names("학생복")).toEqual(["school_uniform"]);
-    expect((await suggest("장발")).body.tags[0]).toEqual({ name: "long_hair", category: 0, postCount: 900, body: "긴 머리.", keywords: ["헤어스타일", "긴 머리", "장발"] });
+    expect((await suggest("장발")).body.tags[0]).toEqual({ name: "long_hair", category: 0, postCount: 900, body: "긴 머리.", bodyEn: "", keywords: ["헤어스타일", "긴 머리", "장발"] });
   });
 });
 
@@ -330,9 +374,10 @@ describe.runIf(existsSync(NEW_CSV_1110))("실제 새 CSV(mengod-hf) 2026-11-10: 
 
 describe.runIf(existsSync(NEW_CSV_1225))("실제 새 CSV(mengod-hf) 2026-12-25", () => {
   it("행 수, 분류, 키워드, 검색", { timeout: 300_000 }, async () => {
-    const r = await importTags(env.db, { fileName: "danbooru-tags-kr-2026-12-25.csv", bytes: readFileSync(NEW_CSV_1225) });
+    const english = existsSync(EN_CSV_1225) ? readFileSync(EN_CSV_1225) : undefined;
+    const r = await importTags(env.db, { fileName: "danbooru-tags-kr-2026-12-25.csv", bytes: readFileSync(NEW_CSV_1225), english });
     expect(r.rows).toBe(186_006);
-    expect(r.stats).toMatchObject({ rows: 186_006, extraColumnRows: 0, withKeywords: 185_973, withOtherNames: 0, keywordRows: 1_439_523 });
+    expect(r.stats).toMatchObject({ rows: 186_006, extraColumnRows: 0, withKeywords: 185_973, withOtherNames: 0, withEnglish: english ? 185_981 : 0, keywordRows: 1_439_523 });
     const cats = await sql<{ category: number; n: string }>`select category, count(*) n from tag group by 1 order by 1`.execute(env.db);
     expect(cats.rows.map((x) => [x.category, Number(x.n)])).toEqual([[0, 37_981], [1, 49_871], [3, 18_337], [4, 79_202], [5, 615]]);
     const marks = await sql<{ n: string }>`select count(*) n from tag where body like '%<키워드>%' or body like '%키워드:%'`.execute(env.db);

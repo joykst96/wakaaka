@@ -312,12 +312,12 @@ interface TagCompletion extends Completion {
   tag: TagSuggestion;
 }
 const TAG_TYPE = "wk-tag-";
-/** 목록 칸의 짧은 한국어 설명: 한글 본문, 없으면 키워드 */
+/** 목록 칸의 짧은 설명(화면 언어, tagInfoLines): 본문, 없으면 키워드 */
 function tagSummary(t: TagSuggestion): string {
   return tagInfoLines(t).body ?? t.keywords.join(", ");
 }
 
-/** 태그 설명 상자: 이름, 분류·포스트 수, 한국어 설명, 키워드 (글자는 모두 textContent). 자동완성 옆 상자와 태그 정보 호버가 같이 쓴다 */
+/** 태그 설명 상자: 이름, 분류·포스트 수, 설명, 키워드 (글자는 모두 textContent). 자동완성 옆 상자와 태그 정보 호버가 같이 쓴다 */
 function tagInfoDom(t: TagSuggestion): HTMLElement {
   const lines = tagInfoLines(t);
   const dom = document.createElement("div");
@@ -391,7 +391,7 @@ const tagCompletion: CompletionSource = async (cc: CompletionContext): Promise<C
   };
 };
 
-/** 목록 칸에 한국어 설명을 한 줄 더 붙인다(태그 후보만) */
+/** 목록 칸에 설명을 한 줄 더 붙인다(태그 후보만) */
 const tagSummaryOption = {
   position: 90,
   render: (c: Completion) => {

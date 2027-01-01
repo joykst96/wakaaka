@@ -290,6 +290,15 @@ const m0010: Migration = {
   },
 };
 
+// 영어 태그 설명(DESIGN 6절 "영어 설명"). 데이터는 import-tags.ts가 영어 CSV를 받았을 때 채운다. 빈 글이면 영어 설명이 없는 태그다.
+// en_sha256이 null이면 영어 CSV 없이 가져온 것이다
+const m0011: Migration = {
+  async up(db: Kysely<any>) {
+    await db.schema.alterTable("tag").addColumn("body_en", "text", (c) => c.notNull().defaultTo("")).execute();
+    await db.schema.alterTable("tag_import").addColumn("en_sha256", "char(64)").execute();
+  },
+};
+
 export const migrations: Record<string, Migration> = {
   "0001_init": m0001,
   "0002_social": m0002,
@@ -301,6 +310,7 @@ export const migrations: Record<string, Migration> = {
   "0008_folder_position": m0008,
   "0009_fixed": m0009,
   "0010_adult_category": m0010,
+  "0011_tag_body_en": m0011,
 };
 
 /**

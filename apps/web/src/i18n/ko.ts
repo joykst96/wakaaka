@@ -44,7 +44,7 @@ export const ko = {
     menu: "메뉴",
     accountNav: "계정",
     notFound: "페이지를 찾을 수 없습니다.",
-    tagCredit: (source: ReactNode, license: ReactNode) => rich`태그 이름은 Danbooru, 한국어 번역·설명·분류는 ${source} (${license})`,
+    tagCredit: (source: ReactNode, license: ReactNode) => rich`태그 이름은 Danbooru, 한국어 번역·설명·분류는 ${source} (${license}). 영어 설명은 이 한국어 설명을 기계 번역한 것`,
   },
 
   theme: {

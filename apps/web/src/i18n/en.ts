@@ -41,7 +41,7 @@ export const en: Messages = {
     menu: "Menu",
     accountNav: "Account",
     notFound: "Page not found.",
-    tagCredit: (source, license) => rich`Tag names are from Danbooru. Korean translations, descriptions and categories are from ${source} (${license}).`,
+    tagCredit: (source, license) => rich`Tag names are from Danbooru. Korean translations, descriptions and categories are from ${source} (${license}). English descriptions are machine-translated from the Korean ones.`,
   },
 
   theme: {

@@ -2,8 +2,10 @@
 // 넣는 표기는 core tagtext(promptTag, escapeText) 한 곳이 정한다. 여기서는 어디에 무엇을 넣을지만 정한다.
 
 import { escapeText, promptTag } from "@wakaaka/core";
+import type { TagSuggestion } from "../lib/api.ts";
+import type { Locale } from "../lib/locale.ts";
 import { openRefBefore, tokenize, type Diagnostic, type Token } from "./syntax.ts";
-import { M } from "../i18n/index.ts";
+import { LOCALE, M } from "../i18n/index.ts";
 
 export const TAG_QUERY_MAX = 64;
 
@@ -109,11 +111,15 @@ export function lintCandidate(piece: string): string | null {
 
 const HANGUL = /[가-힣]/;
 
-/** 태그 설명 상자(자동완성 옆 상자와 태그 정보 호버)의 줄: 이름, 분류 · 포스트 수, 한글이 있는 본문, 키워드 */
-export function tagInfoLines(t: { name: string; category: number; postCount: number; body: string; keywords: readonly string[] }) {
+/**
+ * 태그 설명 상자(자동완성 옆 상자와 태그 정보 호버)의 줄: 이름, 분류 · 포스트 수, 한글이 있는 본문, 키워드.
+ * 영어 화면이고 영어 설명이 있으면 본문은 영어 설명이고 키워드(한국어 검색어)는 뺀다. 영어 설명이 없으면 한국어 화면과 같다.
+ */
+export function tagInfoLines(t: Omit<TagSuggestion, "bodyEn"> & { bodyEn?: string }, locale: Locale = LOCALE) {
+  const head = { title: t.name, sub: `${TAG_CATEGORY_NAMES[t.category] ?? t.category} · ${t.postCount.toLocaleString("en-US")}` };
+  if (locale === "en" && t.bodyEn) return { ...head, body: t.bodyEn, keywords: null };
   return {
-    title: t.name,
-    sub: `${TAG_CATEGORY_NAMES[t.category] ?? t.category} · ${t.postCount.toLocaleString("en-US")}`,
+    ...head,
     body: HANGUL.test(t.body) ? t.body : null,
     keywords: t.keywords.length > 0 ? M.editor.tagKeywords(t.keywords.join(", ")) : null,
   };

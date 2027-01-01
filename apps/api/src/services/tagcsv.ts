@@ -274,6 +274,35 @@ function readHeaderless(first: { line: number; fields: string[] }, rest: Iterabl
   return { header: [...HEADERLESS_COLUMNS], headerless: true, unknownColumns: [], extraColumnRows: 0, records };
 }
 
+/**
+ * 영어 설명 CSV(DESIGN 6절 "영어 설명")를 태그 이름(밑줄 표기) → 영어 설명으로. 헤더가 있고 `tag`와 `definition_en` 열만 쓴다.
+ * 빈 설명은 없는 것으로 친다.
+ */
+export function readEnglishCsv(text: string): Map<string, string> {
+  const rows = parseCsv(text);
+  const first = rows.next();
+  if (first.done) throw new TagCsvError(1, "empty file");
+  const header = first.value.fields.map((h) => h.trim());
+  const [nameAt, bodyAt] = ["tag", "definition_en"].map((c) => {
+    const i = header.indexOf(c);
+    if (i < 0) throw new TagCsvError(1, `missing column ${c}`);
+    return i;
+  }) as [number, number];
+  const names = new Set<string>();
+  const out = new Map<string, string>();
+  for (const { line, fields } of rows) {
+    if (fields.length === 1 && fields[0] === "") continue; // 빈 줄
+    if (fields.length !== header.length) throw new TagCsvError(line, `expected ${header.length} fields, got ${fields.length}`);
+    checkFields(line, fields);
+    const name = fields[nameAt]!;
+    if (names.has(name)) throw new TagCsvError(line, `duplicate tag name ${name}`);
+    names.add(name);
+    const body = fields[bodyAt]!.trim();
+    if (body !== "") out.set(name, body);
+  }
+  return out;
+}
+
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힣]/;
 export const hasHangul = (s: string) => HANGUL.test(s);
 

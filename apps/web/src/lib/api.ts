@@ -109,6 +109,8 @@ export interface TagSuggestion {
   category: number;
   postCount: number;
   body: string;
+  /** 영어 설명. 없으면 빈 글 */
+  bodyEn: string;
   keywords: string[];
 }
 

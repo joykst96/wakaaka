@@ -100,6 +100,8 @@ export interface TagTable {
   is_deprecated: Generated<boolean>;
   name_key: string;
   ko_text: string;
+  /** 영어 설명. 없으면 빈 글 */
+  body_en: Generated<string>;
 }
 
 export interface TagKeywordTable {
@@ -117,6 +119,8 @@ export interface TagImportTable {
   id: Generated<number>;
   file_name: string;
   file_sha256: string;
+  /** 같이 넣은 영어 설명 CSV의 SHA-256. 없이 가져왔으면 null */
+  en_sha256: string | null;
   /** bigint. pg는 int8을 문자열로 돌려준다 */
   file_size: ColumnType<string, number, never>;
   row_count: number;
